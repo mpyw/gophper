@@ -52,20 +52,16 @@ func startHTTPWith(t *testing.T, configure func(*server.HTTPConfig)) *httptest.S
 	return srv
 }
 
-// writerFunc adapts a function to io.Writer.
+// noRedirectHTTPClient returns the first response, without following
+// Location.
+var noRedirectHTTPClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+// httpGet fetches url without following redirects, and returns the body.
 //
-//declscope:shared // fastcgi_test.go collects logs with it too
-type writerFunc func([]byte) (int, error)
-
-func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
-
-// noRedirect returns the first response, without following Location.
-var noRedirect = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-
-//declscope:shared // worker_test.go
-func get(t *testing.T, url string) (*http.Response, string) {
+//declscope:shared // worker_test.go, ini_test.go and http_fifo_unix_test.go
+func httpGet(t *testing.T, url string) (*http.Response, string) {
 	t.Helper()
-	res, err := noRedirect.Get(url)
+	res, err := noRedirectHTTPClient.Get(url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +92,7 @@ func TestHTTPRouting(t *testing.T) {
 		{"/%FF%FF.php", "200", ""},
 		{"/%C4%B0.php/x", "200", ""},
 	} {
-		res, body := get(t, srv.URL+tc.path)
+		res, body := httpGet(t, srv.URL+tc.path)
 		if got := res.Status[:3]; got != tc.status || (tc.body != "" && body != tc.body) {
 			t.Errorf("%s: status %s, body %q", tc.path, got, body)
 		}
@@ -114,14 +110,14 @@ func TestHTTPRouting(t *testing.T) {
 		}
 	}
 	// PHP source is never sent as a file.
-	if _, body := get(t, srv.URL+"/sub/page.php"); strings.Contains(body, "<?php") {
+	if _, body := httpGet(t, srv.URL+"/sub/page.php"); strings.Contains(body, "<?php") {
 		t.Errorf("PHP source leaked: %q", body)
 	}
 }
 
 func TestHTTPFrontController(t *testing.T) {
 	srv := startHTTP(t)
-	res, body := get(t, srv.URL+"/users/42?tab=posts")
+	res, body := httpGet(t, srv.URL+"/users/42?tab=posts")
 	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "application/json" {
 		t.Fatalf("status %d, content type %q\n%s", res.StatusCode, res.Header.Get("Content-Type"), body)
 	}
@@ -249,29 +245,29 @@ func TestHTTPStreaming(t *testing.T) {
 	}
 }
 
-// projectConfig is a Laravel-shaped layout: the document root is public/,
-// and PHP may reach the whole project.
-func projectConfig(cfg *server.HTTPConfig) {
+// projectHTTPConfig is a Laravel-shaped layout: the document root is
+// public/, and PHP may reach the whole project.
+func projectHTTPConfig(cfg *server.HTTPConfig) {
 	project, _ := filepath.Abs("testdata/project")
 	cfg.Root = filepath.Join(project, "public")
 	cfg.Mounts = []server.Mount{{Dir: project, ReadOnly: true}}
 }
 
 func TestHTTPProjectLayout(t *testing.T) {
-	srv := startHTTPWith(t, projectConfig)
+	srv := startHTTPWith(t, projectHTTPConfig)
 	for path, want := range map[string]string{
 		"/users/1":                  "hello from vendor at /users/1\n",
 		"/robots.txt":               "static\n",
 		"/.well-known/security.txt": "ok\n",
 	} {
-		res, body := get(t, srv.URL+path)
+		res, body := httpGet(t, srv.URL+path)
 		if res.StatusCode != 200 || body != want {
 			t.Errorf("%s: %d %q", path, res.StatusCode, body)
 		}
 	}
 	// Dotfiles are never served, as Laravel's nginx config denies them.
 	for _, path := range []string{"/.env", "/.hidden/file.txt", "/.git/config"} {
-		if res, body := get(t, srv.URL+path); res.StatusCode != http.StatusNotFound {
+		if res, body := httpGet(t, srv.URL+path); res.StatusCode != http.StatusNotFound {
 			t.Errorf("%s: %d %q", path, res.StatusCode, body)
 		}
 	}
@@ -317,10 +313,10 @@ func TestHTTPBadPool(t *testing.T) {
 
 func TestHTTPRouter(t *testing.T) {
 	srv := startHTTPWith(t, func(cfg *server.HTTPConfig) {
-		projectConfig(cfg)
+		projectHTTPConfig(cfg)
 		cfg.Router = "../router.php"
 	})
-	res, body := get(t, srv.URL+"/anything?x=1")
+	res, body := httpGet(t, srv.URL+"/anything?x=1")
 	// As with php -S, $_SERVER describes the front controller. The router
 	// runs from the document root, since PHP cannot reach the directory
 	// the test started in.
@@ -329,25 +325,25 @@ func TestHTTPRouter(t *testing.T) {
 		t.Errorf("%d %q", res.StatusCode, body)
 	}
 	// Named, it has no path info either.
-	res, body = get(t, srv.URL+"/index.php")
+	res, body = httpGet(t, srv.URL+"/index.php")
 	if want := "router: /index.php script /index.php path info - cwd public\nrouter env leaked: false\n"; res.StatusCode != 200 || body != want {
 		t.Errorf("/index.php: %d %q", res.StatusCode, body)
 	}
 	// A path that only starts with its name falls back to it, as php -S.
-	res, body = get(t, srv.URL+"/index.php.bak")
+	res, body = httpGet(t, srv.URL+"/index.php.bak")
 	if want := "router: /index.php.bak script /index.php path info /index.php.bak cwd public\nrouter env leaked: false\n"; res.StatusCode != 200 || body != want {
 		t.Errorf("/index.php.bak: %d %q", res.StatusCode, body)
 	}
 	// The root is the front controller, with no path info.
-	res, body = get(t, srv.URL+"/")
+	res, body = httpGet(t, srv.URL+"/")
 	if want := "router: / script /index.php path info - cwd public\nrouter env leaked: false\n"; res.StatusCode != 200 || body != want {
 		t.Errorf("/: %d %q", res.StatusCode, body)
 	}
 	// return false sends the file as is, and a missing one is 404.
-	if res, body := get(t, srv.URL+"/robots.txt"); res.StatusCode != 200 || body != "static\n" {
+	if res, body := httpGet(t, srv.URL+"/robots.txt"); res.StatusCode != 200 || body != "static\n" {
 		t.Errorf("robots.txt: %d %q", res.StatusCode, body)
 	}
-	if res, _ := get(t, srv.URL+"/missing.txt"); res.StatusCode != http.StatusNotFound {
+	if res, _ := httpGet(t, srv.URL+"/missing.txt"); res.StatusCode != http.StatusNotFound {
 		t.Errorf("missing.txt: %d", res.StatusCode)
 	}
 }
@@ -382,7 +378,7 @@ func TestHTTPRouterScript(t *testing.T) {
 		"/sub/page.php":   "/sub/page.php [-]\n",
 		"/sub/page.php/x": "/sub/page.php [/x]\n",
 	} {
-		if res, body := get(t, srv.URL+path); res.StatusCode != 200 || body != want {
+		if res, body := httpGet(t, srv.URL+path); res.StatusCode != 200 || body != want {
 			t.Errorf("%s: %d %q, want %q", path, res.StatusCode, body, want)
 		}
 	}
@@ -397,10 +393,10 @@ func TestHTTPRouterScript(t *testing.T) {
 	if err != nil || res.StatusCode != 200 || string(b) != "ran: body\n" {
 		t.Errorf("pass to a script: %d %q, %v", res.StatusCode, b, err)
 	}
-	if res, body := get(t, srv.URL+"/pass/file.txt"); res.StatusCode != 200 || body != "static\n" {
+	if res, body := httpGet(t, srv.URL+"/pass/file.txt"); res.StatusCode != 200 || body != "static\n" {
 		t.Errorf("pass to a file: %d %q", res.StatusCode, body)
 	}
-	if res, _ := get(t, srv.URL+"/pass/missing"); res.StatusCode != http.StatusNotFound {
+	if res, _ := httpGet(t, srv.URL+"/pass/missing"); res.StatusCode != http.StatusNotFound {
 		t.Errorf("pass to nothing: %d", res.StatusCode)
 	}
 	// The router reads no body larger than MaxBodySize either.
@@ -425,7 +421,7 @@ func TestHTTPRoutingOptions(t *testing.T) {
 		"/users/1":          http.StatusNotFound, // NoFrontController
 		"/sub/":             http.StatusOK,       // page.php comes first in Index
 	} {
-		res, body := get(t, srv.URL+path)
+		res, body := httpGet(t, srv.URL+path)
 		if res.StatusCode != want {
 			t.Errorf("%s: %d %q", path, res.StatusCode, body)
 		}
@@ -471,7 +467,7 @@ func TestHTTPMaxWaitTime(t *testing.T) {
 	}()
 	time.Sleep(200 * time.Millisecond)
 	start := time.Now()
-	res, _ := get(t, srv.URL+"/slow.php?ms=1")
+	res, _ := httpGet(t, srv.URL+"/slow.php?ms=1")
 	if res.StatusCode != http.StatusServiceUnavailable || time.Since(start) > 500*time.Millisecond {
 		t.Errorf("status %d after %s", res.StatusCode, time.Since(start))
 	}
@@ -486,7 +482,7 @@ func TestHTTPAccessLog(t *testing.T) {
 	srv := startHTTPWith(t, func(cfg *server.HTTPConfig) {
 		cfg.AccessLog = writerFunc(func(p []byte) (int, error) { mu.Lock(); defer mu.Unlock(); return log.Write(p) })
 	})
-	get(t, srv.URL+"/created")
+	httpGet(t, srv.URL+"/created")
 	mu.Lock()
 	defer mu.Unlock()
 	if !regexp.MustCompile(`^127\.0\.0\.1 - - \[[^]]+\] "GET /created HTTP/1.1" 201 8 [0-9.]+s\n$`).MatchString(log.String()) {
@@ -508,7 +504,7 @@ func TestHTTPScriptSourceStaysHidden(t *testing.T) {
 		c.NoFrontController = true
 	})
 	for _, p := range []string{"/secret.php", "/secret.PHP", "/Secret.Php", `/a%5c..%5csecret.php`} {
-		_, body := get(t, srv.URL+p)
+		_, body := httpGet(t, srv.URL+p)
 		if strings.Contains(body, "<?php") {
 			t.Errorf("%s sent the source: %q", p, body)
 		}
@@ -540,7 +536,7 @@ func TestHTTPEngineClosed(t *testing.T) {
 	}
 	srv := httptest.NewServer(h)
 	defer srv.Close()
-	if res, _ := get(t, srv.URL+"/"); res.StatusCode != http.StatusBadGateway {
+	if res, _ := httpGet(t, srv.URL+"/"); res.StatusCode != http.StatusBadGateway {
 		t.Errorf("status %d", res.StatusCode)
 	}
 	mu.Lock()
@@ -565,7 +561,7 @@ func TestHTTPRunsHostPrograms(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := startHTTPWith(t, func(cfg *server.HTTPConfig) { cfg.Root = root })
-	if res, body := get(t, srv.URL+"/"); res.StatusCode != 200 || body != "hi\nby path\n" {
+	if res, body := httpGet(t, srv.URL+"/"); res.StatusCode != 200 || body != "hi\nby path\n" {
 		t.Errorf("%d %q", res.StatusCode, body)
 	}
 }
@@ -611,15 +607,15 @@ func TestHTTPNetworkAndMemory(t *testing.T) {
 			cfg.NoNetwork = tt.noNetwork
 			cfg.MemoryLimit = 96 << 20
 		})
-		if _, body := get(t, srv.URL+"/net.php"); body != tt.want {
+		if _, body := httpGet(t, srv.URL+"/net.php"); body != tt.want {
 			t.Errorf("NoNetwork %v: %q, want %q", tt.noNetwork, body, tt.want)
 		}
 		// PHP aborts at the cap, so the worker is replaced and the request
 		// ends with 502.
-		if res, body := get(t, srv.URL+"/big.php"); res.StatusCode != http.StatusBadGateway || strings.Contains(body, "209715200") {
+		if res, body := httpGet(t, srv.URL+"/big.php"); res.StatusCode != http.StatusBadGateway || strings.Contains(body, "209715200") {
 			t.Errorf("past MemoryLimit: %d %q", res.StatusCode, body)
 		}
-		if _, body := get(t, srv.URL+"/ok.php"); body != "ok" {
+		if _, body := httpGet(t, srv.URL+"/ok.php"); body != "ok" {
 			t.Errorf("after: %q", body)
 		}
 	}
@@ -665,7 +661,7 @@ func TestHTTPClientGoneWhileStreaming(t *testing.T) {
 		t.Fatal("the request did not end after the client left")
 	}
 	// The instance is free again.
-	if _, body := get(t, srv.URL+"/stream.php?"); len(body) == 0 {
+	if _, body := httpGet(t, srv.URL+"/stream.php?"); len(body) == 0 {
 		t.Error("no instance for the next request")
 	}
 }
@@ -779,7 +775,7 @@ func TestHTTPEnvWithCGIVariables(t *testing.T) {
 				"APP=yes",
 			}
 		})
-		if res, body := get(t, srv.URL+"/"); res.StatusCode != 200 || body != "1 128M yes" {
+		if res, body := httpGet(t, srv.URL+"/"); res.StatusCode != 200 || body != "1 128M yes" {
 			t.Errorf("NoWorkers %v: %d %q, want the pool's php.ini and APP", noWorkers, res.StatusCode, body)
 		}
 	}

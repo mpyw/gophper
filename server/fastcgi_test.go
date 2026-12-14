@@ -25,8 +25,8 @@ import (
 	"github.com/mpyw/gophper/server"
 )
 
-// fcgiResponse is a parsed FastCGI response.
-type fcgiResponse struct {
+// fastCGIResponse is a parsed FastCGI response.
+type fastCGIResponse struct {
 	Status    int
 	Header    textproto.MIMEHeader
 	Body      string
@@ -34,23 +34,24 @@ type fcgiResponse struct {
 	AppStatus uint32
 }
 
-// fcgiClient is a minimal FastCGI client, enough to drive the server in tests.
-type fcgiClient struct {
+// fastCGIClient is a minimal FastCGI client, enough to drive the server in
+// tests.
+type fastCGIClient struct {
 	conn net.Conn
 	r    *bufio.Reader
 }
 
-func dialFCGI(t testing.TB, addr string) *fcgiClient {
+func dialFastCGI(t testing.TB, addr string) *fastCGIClient {
 	t.Helper()
 	conn, err := net.Dial("tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	return &fcgiClient{conn: conn, r: bufio.NewReader(conn)}
+	return &fastCGIClient{conn: conn, r: bufio.NewReader(conn)}
 }
 
-func (c *fcgiClient) write(typ uint8, id uint16, content []byte) error {
+func (c *fastCGIClient) write(typ uint8, id uint16, content []byte) error {
 	var b bytes.Buffer
 	pad := -len(content) & 7
 	if err := binary.Write(&b, binary.BigEndian, struct {
@@ -67,7 +68,7 @@ func (c *fcgiClient) write(typ uint8, id uint16, content []byte) error {
 	return err
 }
 
-func (c *fcgiClient) do(id uint16, keep bool, params map[string]string, body []byte) (*fcgiResponse, error) {
+func (c *fastCGIClient) do(id uint16, keep bool, params map[string]string, body []byte) (*fastCGIResponse, error) {
 	if err := c.send(id, keep, params, body); err != nil {
 		return nil, err
 	}
@@ -75,7 +76,7 @@ func (c *fcgiClient) do(id uint16, keep bool, params map[string]string, body []b
 }
 
 // send writes a request, with its body.
-func (c *fcgiClient) send(id uint16, keep bool, params map[string]string, body []byte) error {
+func (c *fastCGIClient) send(id uint16, keep bool, params map[string]string, body []byte) error {
 	flags := byte(0)
 	if keep {
 		flags = 1
@@ -112,7 +113,7 @@ func (c *fcgiClient) send(id uint16, keep bool, params map[string]string, body [
 }
 
 // read reads a response up to FCGI_END_REQUEST.
-func (c *fcgiClient) read() (*fcgiResponse, error) {
+func (c *fastCGIClient) read() (*fastCGIResponse, error) {
 	var stdout, stderr bytes.Buffer
 	for {
 		var h struct {
@@ -134,7 +135,7 @@ func (c *fcgiClient) read() (*fcgiResponse, error) {
 		case 7:
 			_, _ = stderr.Write(buf)
 		case 3:
-			res := &fcgiResponse{AppStatus: binary.BigEndian.Uint32(buf), Stderr: stderr.String(), Status: 200}
+			res := &fastCGIResponse{AppStatus: binary.BigEndian.Uint32(buf), Stderr: stderr.String(), Status: 200}
 			tp := textproto.NewReader(bufio.NewReader(&stdout))
 			hdr, err := tp.ReadMIMEHeader()
 			if err != nil {
@@ -151,12 +152,12 @@ func (c *fcgiClient) read() (*fcgiResponse, error) {
 	}
 }
 
-func startFCGI(t testing.TB, ini ...string) (addr, root string) {
+func startFastCGI(t testing.TB, ini ...string) (addr, root string) {
 	t.Helper()
-	return startFCGIWith(t, func(cfg *server.FastCGIConfig) { cfg.INI = ini })
+	return startFastCGIWith(t, func(cfg *server.FastCGIConfig) { cfg.INI = ini })
 }
 
-func startFCGIWith(t testing.TB, configure func(*server.FastCGIConfig)) (addr, root string) {
+func startFastCGIWith(t testing.TB, configure func(*server.FastCGIConfig)) (addr, root string) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	engine, err := gophper.NewEngine(ctx, gophper.DefaultEngineConfig())
@@ -197,8 +198,9 @@ func startFCGIWith(t testing.TB, configure func(*server.FastCGIConfig)) (addr, r
 	return l.Addr().String(), root
 }
 
-// params mimics nginx's fastcgi_params with fastcgi_split_path_info.
-func params(root, method, uri string, extra map[string]string) map[string]string {
+// nginxFastCGIParams mimics nginx's fastcgi_params with
+// fastcgi_split_path_info.
+func nginxFastCGIParams(root, method, uri string, extra map[string]string) map[string]string {
 	path, query, _ := strings.Cut(uri, "?")
 	scriptName, pathInfo := path, ""
 	if i := strings.Index(path, ".php"); i >= 0 {
@@ -226,11 +228,11 @@ func params(root, method, uri string, extra map[string]string) map[string]string
 }
 
 func TestFastCGI(t *testing.T) {
-	addr, root := startFCGI(t)
+	addr, root := startFastCGI(t)
 
 	t.Run("params reach $_SERVER unchanged", func(t *testing.T) {
-		c := dialFCGI(t, addr)
-		res, err := c.do(1, false, params(root, "GET", "/index.php/users/42?a=1&b[]=x", map[string]string{"GOPHPER_CUSTOM": "custom-value"}), nil)
+		c := dialFastCGI(t, addr)
+		res, err := c.do(1, false, nginxFastCGIParams(root, "GET", "/index.php/users/42?a=1&b[]=x", map[string]string{"GOPHPER_CUSTOM": "custom-value"}), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -261,9 +263,9 @@ func TestFastCGI(t *testing.T) {
 	})
 
 	t.Run("POST body larger than one record", func(t *testing.T) {
-		c := dialFCGI(t, addr)
+		c := dialFastCGI(t, addr)
 		form := "name=gophper&pad=" + strings.Repeat("x", 200_000)
-		res, err := c.do(1, false, params(root, "POST", "/index.php", map[string]string{
+		res, err := c.do(1, false, nginxFastCGIParams(root, "POST", "/index.php", map[string]string{
 			"CONTENT_TYPE":   "application/x-www-form-urlencoded",
 			"CONTENT_LENGTH": strconv.Itoa(len(form)),
 		}), []byte(form))
@@ -283,9 +285,9 @@ func TestFastCGI(t *testing.T) {
 	})
 
 	t.Run("keep-alive serves several requests on one connection", func(t *testing.T) {
-		c := dialFCGI(t, addr)
+		c := dialFastCGI(t, addr)
 		for i := range 3 {
-			res, err := c.do(uint16(i+1), true, params(root, "GET", "/index.php?i="+strconv.Itoa(i), nil), nil)
+			res, err := c.do(uint16(i+1), true, nginxFastCGIParams(root, "GET", "/index.php?i="+strconv.Itoa(i), nil), nil)
 			if err != nil {
 				t.Fatalf("request %d: %v", i, err)
 			}
@@ -297,8 +299,8 @@ func TestFastCGI(t *testing.T) {
 
 	// Like php-fpm: with display_errors on, the error is the page and the status stays 200.
 	t.Run("fatal error with display_errors on", func(t *testing.T) {
-		c := dialFCGI(t, addr)
-		res, err := c.do(1, false, params(root, "GET", "/index.php?mode=fatal", nil), nil)
+		c := dialFastCGI(t, addr)
+		res, err := c.do(1, false, nginxFastCGIParams(root, "GET", "/index.php?mode=fatal", nil), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -308,8 +310,8 @@ func TestFastCGI(t *testing.T) {
 	})
 
 	t.Run("missing script", func(t *testing.T) {
-		c := dialFCGI(t, addr)
-		res, err := c.do(1, false, params(root, "GET", "/nope.php", nil), nil)
+		c := dialFastCGI(t, addr)
+		res, err := c.do(1, false, nginxFastCGIParams(root, "GET", "/nope.php", nil), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -324,8 +326,8 @@ func TestFastCGI(t *testing.T) {
 		var wg sync.WaitGroup
 		for range n {
 			wg.Go(func() {
-				c := dialFCGI(t, addr)
-				res, err := c.do(1, false, params(root, "GET", "/index.php?mode=sleep&ms=500", nil), nil)
+				c := dialFastCGI(t, addr)
+				res, err := c.do(1, false, nginxFastCGIParams(root, "GET", "/index.php?mode=sleep&ms=500", nil), nil)
 				if err != nil || res.Body != "slept\n" {
 					t.Errorf("%v %+v", err, res)
 				}
@@ -339,12 +341,12 @@ func TestFastCGI(t *testing.T) {
 }
 
 func TestFastCGIINI(t *testing.T) {
-	addr, root := startFCGI(t, "display_errors=0", "log_errors=1")
+	addr, root := startFastCGI(t, "display_errors=0", "log_errors=1")
 
 	// The query starts with "-", which makes php-cgi skip -d arguments. PHPRC still applies.
 	for _, uri := range []string{"/index.php?mode=fatal", "/index.php?-x&mode=fatal"} {
-		c := dialFCGI(t, addr)
-		res, err := c.do(1, false, params(root, "GET", uri, nil), nil)
+		c := dialFastCGI(t, addr)
+		res, err := c.do(1, false, nginxFastCGIParams(root, "GET", uri, nil), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -362,8 +364,8 @@ func TestFastCGIINI(t *testing.T) {
 
 // Nothing the server needs leaks into the script's environment.
 func TestFastCGIEnvironment(t *testing.T) {
-	addr, root := startFCGI(t)
-	res, err := dialFCGI(t, addr).do(1, false, params(root, "GET", "/env.php", nil), nil)
+	addr, root := startFastCGI(t)
+	res, err := dialFastCGI(t, addr).do(1, false, nginxFastCGIParams(root, "GET", "/env.php", nil), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -391,10 +393,10 @@ func TestFastCGIEnvironment(t *testing.T) {
 }
 
 func TestFastCGITimeout(t *testing.T) {
-	addr, root := startFCGI(t, "max_execution_time=1", "display_errors=0", "log_errors=1")
+	addr, root := startFastCGI(t, "max_execution_time=1", "display_errors=0", "log_errors=1")
 	// A worker starts first, which a slow runner can take seconds for. Only
 	// the timeout is timed below.
-	if _, err := dialFCGI(t, addr).do(1, false, params(root, "GET", "/index.php", nil), nil); err != nil {
+	if _, err := dialFastCGI(t, addr).do(1, false, nginxFastCGIParams(root, "GET", "/index.php", nil), nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -403,9 +405,9 @@ func TestFastCGITimeout(t *testing.T) {
 		{"busy loop", "/index.php?mode=spin&shutdown=1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c := dialFCGI(t, addr)
+			c := dialFastCGI(t, addr)
 			start := time.Now()
-			res, err := c.do(1, false, params(root, "GET", tc.uri, nil), nil)
+			res, err := c.do(1, false, nginxFastCGIParams(root, "GET", tc.uri, nil), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -426,10 +428,10 @@ func TestFastCGITimeout(t *testing.T) {
 }
 
 func BenchmarkFastCGI(b *testing.B) {
-	addr, root := startFCGI(b)
-	p := params(root, "GET", "/index.php?a=1", nil)
+	addr, root := startFastCGI(b)
+	p := nginxFastCGIParams(root, "GET", "/index.php?a=1", nil)
 	b.Run("sequential", func(b *testing.B) {
-		c := dialFCGI(b, addr)
+		c := dialFastCGI(b, addr)
 		for i := 0; b.Loop(); i++ {
 			if _, err := c.do(uint16(i%65535+1), true, p, nil); err != nil {
 				b.Fatal(err)
@@ -438,7 +440,7 @@ func BenchmarkFastCGI(b *testing.B) {
 	})
 	b.Run("parallel", func(b *testing.B) {
 		b.RunParallel(func(pb *testing.PB) {
-			c := dialFCGI(b, addr)
+			c := dialFastCGI(b, addr)
 			for i := 0; pb.Next(); i++ {
 				if _, err := c.do(uint16(i%65535+1), true, p, nil); err != nil {
 					b.Error(err)
@@ -450,10 +452,10 @@ func BenchmarkFastCGI(b *testing.B) {
 }
 
 func TestFastCGILimitExtensions(t *testing.T) {
-	addr, root := startFCGI(t)
-	p := params(root, "GET", "/env.php", nil)
+	addr, root := startFastCGI(t)
+	p := nginxFastCGIParams(root, "GET", "/env.php", nil)
 	p["SCRIPT_FILENAME"] = root + "/env.txt"
-	res, err := dialFCGI(t, addr).do(1, false, p, nil)
+	res, err := dialFastCGI(t, addr).do(1, false, p, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -463,8 +465,8 @@ func TestFastCGILimitExtensions(t *testing.T) {
 }
 
 func TestFastCGIOutsideMounts(t *testing.T) {
-	addr, root := startFCGI(t)
-	p := params(root, "GET", "/index.php", nil)
+	addr, root := startFastCGI(t)
+	p := nginxFastCGIParams(root, "GET", "/index.php", nil)
 	// A file that exists, so the mount check is what answers. A missing
 	// one would be refused earlier, as no script file.
 	outside := filepath.Join(t.TempDir(), "x.php")
@@ -472,7 +474,7 @@ func TestFastCGIOutsideMounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	p["SCRIPT_FILENAME"] = outside
-	res, err := dialFCGI(t, addr).do(1, false, p, nil)
+	res, err := dialFastCGI(t, addr).do(1, false, p, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -484,14 +486,14 @@ func TestFastCGIOutsideMounts(t *testing.T) {
 func TestFastCGIPingStatusAndAccessLog(t *testing.T) {
 	var log bytes.Buffer
 	var mu sync.Mutex
-	addr, root := startFCGIWith(t, func(cfg *server.FastCGIConfig) {
+	addr, root := startFastCGIWith(t, func(cfg *server.FastCGIConfig) {
 		cfg.PingPath, cfg.StatusPath = "/ping", "/status"
 		cfg.AccessLog = writerFunc(func(p []byte) (int, error) { mu.Lock(); defer mu.Unlock(); return log.Write(p) })
 	})
 	for path, want := range map[string]string{"/ping": "pong\n", "/status": "accepted requests: 1\n"} {
 		if path == "/status" {
 			// One PHP request first, so the counter moves.
-			res, err := dialFCGI(t, addr).do(1, false, params(root, "GET", "/index.php", nil), nil)
+			res, err := dialFastCGI(t, addr).do(1, false, nginxFastCGIParams(root, "GET", "/index.php", nil), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -499,7 +501,7 @@ func TestFastCGIPingStatusAndAccessLog(t *testing.T) {
 				t.Fatalf("index.php: %d %q\n%s", res.Status, res.Body, res.Stderr)
 			}
 		}
-		res, err := dialFCGI(t, addr).do(1, false, params(root, "GET", path, nil), nil)
+		res, err := dialFastCGI(t, addr).do(1, false, nginxFastCGIParams(root, "GET", path, nil), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -515,8 +517,8 @@ func TestFastCGIPingStatusAndAccessLog(t *testing.T) {
 }
 
 func TestFastCGIAllowedClients(t *testing.T) {
-	addr, root := startFCGIWith(t, func(cfg *server.FastCGIConfig) { cfg.AllowedClients = []string{"10.0.0.0/8"} })
-	if _, err := dialFCGI(t, addr).do(1, false, params(root, "GET", "/index.php", nil), nil); err == nil {
+	addr, root := startFastCGIWith(t, func(cfg *server.FastCGIConfig) { cfg.AllowedClients = []string{"10.0.0.0/8"} })
+	if _, err := dialFastCGI(t, addr).do(1, false, nginxFastCGIParams(root, "GET", "/index.php", nil), nil); err == nil {
 		t.Error("a client outside AllowedClients got a response")
 	}
 }
@@ -562,8 +564,8 @@ func TestFastCGIConfigErrors(t *testing.T) {
 
 // An address in AllowedClients allows that address only.
 func TestFastCGIAllowedClientAddress(t *testing.T) {
-	addr, root := startFCGIWith(t, func(cfg *server.FastCGIConfig) { cfg.AllowedClients = []string{"192.0.2.1", "127.0.0.1"} })
-	res, err := dialFCGI(t, addr).do(1, false, params(root, "GET", "/index.php", nil), nil)
+	addr, root := startFastCGIWith(t, func(cfg *server.FastCGIConfig) { cfg.AllowedClients = []string{"192.0.2.1", "127.0.0.1"} })
+	res, err := dialFastCGI(t, addr).do(1, false, nginxFastCGIParams(root, "GET", "/index.php", nil), nil)
 	if err != nil || res.Status != 201 {
 		t.Fatalf("%v %+v", err, res)
 	}
@@ -613,16 +615,16 @@ func TestFastCGIAllowedClientsUnix(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = conn.Close() }()
-	c := &fcgiClient{conn: conn, r: bufio.NewReader(conn)}
-	res, err := c.do(1, false, params(root, "GET", "/index.php", nil), nil)
+	c := &fastCGIClient{conn: conn, r: bufio.NewReader(conn)}
+	res, err := c.do(1, false, nginxFastCGIParams(root, "GET", "/index.php", nil), nil)
 	if err != nil || res.Status != 201 {
 		t.Fatalf("%v %+v", err, res)
 	}
 }
 
-// startFCGIScripts serves a directory holding scripts, by file name, with
+// startFastCGIScripts serves a directory holding scripts, by file name, with
 // one PHP instance.
-func startFCGIScripts(t *testing.T, scripts map[string]string, configure func(*server.FastCGIConfig)) (addr, root string) {
+func startFastCGIScripts(t *testing.T, scripts map[string]string, configure func(*server.FastCGIConfig)) (addr, root string) {
 	t.Helper()
 	root = t.TempDir()
 	for name, src := range scripts {
@@ -630,7 +632,7 @@ func startFCGIScripts(t *testing.T, scripts map[string]string, configure func(*s
 			t.Fatal(err)
 		}
 	}
-	addr, _ = startFCGIWith(t, func(cfg *server.FastCGIConfig) {
+	addr, _ = startFastCGIWith(t, func(cfg *server.FastCGIConfig) {
 		cfg.Mounts = []server.Mount{{Dir: root}}
 		cfg.Concurrency = 1
 		cfg.ErrorLog = io.Discard
@@ -642,21 +644,21 @@ func startFCGIScripts(t *testing.T, scripts map[string]string, configure func(*s
 // A worker killed in the middle of a request fails that request only. The
 // next one runs on a fresh worker.
 func TestFastCGIWorkerKilled(t *testing.T) {
-	addr, root := startFCGIScripts(t, map[string]string{
+	addr, root := startFastCGIScripts(t, map[string]string{
 		"kill.php":    `<?php posix_kill(getmypid(), SIGKILL);`,
 		"partial.php": `<?php echo "partial"; flush(); posix_kill(getmypid(), SIGKILL);`,
 		"ok.php":      `<?php echo "ok";`,
 	}, func(*server.FastCGIConfig) {})
 	ok := func() {
 		t.Helper()
-		res, err := dialFCGI(t, addr).do(1, false, params(root, "GET", "/ok.php", nil), nil)
+		res, err := dialFastCGI(t, addr).do(1, false, nginxFastCGIParams(root, "GET", "/ok.php", nil), nil)
 		if err != nil || res.Status != 200 || res.Body != "ok" {
 			t.Fatalf("the next request: %v %+v", err, res)
 		}
 	}
 	ok()
 
-	res, err := dialFCGI(t, addr).do(1, false, params(root, "GET", "/kill.php", nil), nil)
+	res, err := dialFastCGI(t, addr).do(1, false, nginxFastCGIParams(root, "GET", "/kill.php", nil), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -666,7 +668,7 @@ func TestFastCGIWorkerKilled(t *testing.T) {
 	ok()
 
 	// Once PHP sent output, the error cannot replace it.
-	res, err = dialFCGI(t, addr).do(1, false, params(root, "GET", "/partial.php", nil), nil)
+	res, err = dialFastCGI(t, addr).do(1, false, nginxFastCGIParams(root, "GET", "/partial.php", nil), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -678,16 +680,16 @@ func TestFastCGIWorkerKilled(t *testing.T) {
 
 // A request that waits longer than MaxWaitTime for the only instance gets 503.
 func TestFastCGIBusy(t *testing.T) {
-	addr, root := startFCGIScripts(t, map[string]string{
+	addr, root := startFastCGIScripts(t, map[string]string{
 		"slow.php": `<?php usleep(300000); echo "slow";`,
 		"ok.php":   `<?php echo "ok";`,
 	}, func(cfg *server.FastCGIConfig) {
 		cfg.MaxWaitTime = 20 * time.Millisecond
 		cfg.StatusPath = "/status"
 	})
-	slow := make(chan *fcgiResponse, 1)
+	slow := make(chan *fastCGIResponse, 1)
 	go func() {
-		res, err := dialFCGI(t, addr).do(1, false, params(root, "GET", "/slow.php", nil), nil)
+		res, err := dialFastCGI(t, addr).do(1, false, nginxFastCGIParams(root, "GET", "/slow.php", nil), nil)
 		if err != nil {
 			t.Error(err)
 		}
@@ -696,7 +698,7 @@ func TestFastCGIBusy(t *testing.T) {
 	// Wait until it holds the instance. The line, not "max active
 	// processes: 1", which the status reports from the start.
 	for deadline := time.Now().Add(5 * time.Second); ; {
-		res, err := dialFCGI(t, addr).do(1, false, params(root, "GET", "/status", nil), nil)
+		res, err := dialFastCGI(t, addr).do(1, false, nginxFastCGIParams(root, "GET", "/status", nil), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -708,7 +710,7 @@ func TestFastCGIBusy(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	res, err := dialFCGI(t, addr).do(1, false, params(root, "GET", "/ok.php", nil), nil)
+	res, err := dialFastCGI(t, addr).do(1, false, nginxFastCGIParams(root, "GET", "/ok.php", nil), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -722,16 +724,16 @@ func TestFastCGIBusy(t *testing.T) {
 
 // FCGI_ABORT_REQUEST stops the script, and the worker is replaced.
 func TestFastCGIAbort(t *testing.T) {
-	addr, root := startFCGIScripts(t, map[string]string{
+	addr, root := startFastCGIScripts(t, map[string]string{
 		"sleep.php": `<?php sleep(10); echo "finished";`,
 		"ok.php":    `<?php echo "ok";`,
 	}, func(cfg *server.FastCGIConfig) { cfg.StatusPath = "/status" })
-	c := dialFCGI(t, addr)
-	if err := c.send(1, false, params(root, "GET", "/sleep.php", nil), nil); err != nil {
+	c := dialFastCGI(t, addr)
+	if err := c.send(1, false, nginxFastCGIParams(root, "GET", "/sleep.php", nil), nil); err != nil {
 		t.Fatal(err)
 	}
 	for deadline := time.Now().Add(5 * time.Second); ; {
-		res, err := dialFCGI(t, addr).do(1, false, params(root, "GET", "/status", nil), nil)
+		res, err := dialFastCGI(t, addr).do(1, false, nginxFastCGIParams(root, "GET", "/status", nil), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -757,7 +759,7 @@ func TestFastCGIAbort(t *testing.T) {
 	if strings.Contains(res.Body, "finished") || res.AppStatus == 0 || time.Since(start) > 3*time.Second {
 		t.Errorf("after abort: status %d, body %q, app status %d, %s", res.Status, res.Body, res.AppStatus, time.Since(start))
 	}
-	res, err = dialFCGI(t, addr).do(1, false, params(root, "GET", "/ok.php", nil), nil)
+	res, err = dialFastCGI(t, addr).do(1, false, nginxFastCGIParams(root, "GET", "/ok.php", nil), nil)
 	if err != nil || res.Body != "ok" {
 		t.Errorf("the next request: %v %+v", err, res)
 	}
@@ -766,14 +768,14 @@ func TestFastCGIAbort(t *testing.T) {
 // TestFastCGIAbortWhileReadingBody aborts a request whose body is still
 // arriving. The body is read before PHP runs, so this ends it at once.
 func TestFastCGIAbortWhileReadingBody(t *testing.T) {
-	addr, root := startFCGIScripts(t, map[string]string{"ok.php": `<?php echo "ok";`}, func(*server.FastCGIConfig) {})
-	c := dialFCGI(t, addr)
+	addr, root := startFastCGIScripts(t, map[string]string{"ok.php": `<?php echo "ok";`}, func(*server.FastCGIConfig) {})
+	c := dialFastCGI(t, addr)
 	if err := c.conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	// A request whose body never ends: send without its last FCGI_STDIN.
-	full := fcgiRecorder{}
-	if err := (&fcgiClient{conn: &full}).send(1, false, params(root, "POST", "/ok.php", map[string]string{"CONTENT_LENGTH": "100"}), []byte("part")); err != nil {
+	full := fastCGIRecorder{}
+	if err := (&fastCGIClient{conn: &full}).send(1, false, nginxFastCGIParams(root, "POST", "/ok.php", map[string]string{"CONTENT_LENGTH": "100"}), []byte("part")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.conn.Write(full.buf.Bytes()[:full.buf.Len()-8]); err != nil {
@@ -791,13 +793,13 @@ func TestFastCGIAbortWhileReadingBody(t *testing.T) {
 	}
 }
 
-// fcgiRecorder is a net.Conn that keeps what is written to it.
-type fcgiRecorder struct {
+// fastCGIRecorder is a net.Conn that keeps what is written to it.
+type fastCGIRecorder struct {
 	net.Conn
 	buf bytes.Buffer
 }
 
-func (r *fcgiRecorder) Write(p []byte) (int, error) { return r.buf.Write(p) }
+func (r *fastCGIRecorder) Write(p []byte) (int, error) { return r.buf.Write(p) }
 
 // TestFastCGILimitExtensionsWalkBack sends a script path that php-cgi walks
 // back to an uploaded file, and one that turns cgi.fix_pathinfo off. Both
@@ -810,17 +812,17 @@ func TestFastCGILimitExtensionsWalkBack(t *testing.T) {
 
 func fastCGILimitExtensionsWalkBack(t *testing.T, ini []string) {
 	t.Helper()
-	addr, root := startFCGIWith(t, func(cfg *server.FastCGIConfig) { cfg.INI = ini })
+	addr, root := startFastCGIWith(t, func(cfg *server.FastCGIConfig) { cfg.INI = ini })
 	upload := filepath.Join(root, "upload-test.jpg")
 	if err := os.WriteFile(upload, []byte(`<?php echo "ran the upload";`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Remove(upload) })
 	for _, p := range []map[string]string{
-		params(root, "GET", "/upload-test.jpg/x.php", map[string]string{"SCRIPT_FILENAME": upload + "/x.php"}),
-		params(root, "GET", "/index.php", map[string]string{"PATH_TRANSLATED": upload}),
+		nginxFastCGIParams(root, "GET", "/upload-test.jpg/x.php", map[string]string{"SCRIPT_FILENAME": upload + "/x.php"}),
+		nginxFastCGIParams(root, "GET", "/index.php", map[string]string{"PATH_TRANSLATED": upload}),
 	} {
-		res, err := dialFCGI(t, addr).do(1, false, p, nil)
+		res, err := dialFastCGI(t, addr).do(1, false, p, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -834,7 +836,7 @@ func fastCGILimitExtensionsWalkBack(t *testing.T, ini []string) {
 // params to fresh instances, which take a request's variables as their
 // environment. The pool's php.ini still holds.
 func TestFastCGIParamsDoNotLoadINI(t *testing.T) {
-	addr, root := startFCGIScripts(t, map[string]string{"ini.php": `<?php echo ini_get("cgi.fix_pathinfo");`}, func(cfg *server.FastCGIConfig) {
+	addr, root := startFastCGIScripts(t, map[string]string{"ini.php": `<?php echo ini_get("cgi.fix_pathinfo");`}, func(cfg *server.FastCGIConfig) {
 		cfg.NoWorkers = true
 	})
 	// Inside the mount, where PHP could read them.
@@ -848,7 +850,7 @@ func TestFastCGIParamsDoNotLoadINI(t *testing.T) {
 		}
 	}
 	guest := gophper.HostToGuest(other)
-	res, err := dialFCGI(t, addr).do(1, false, params(root, "GET", "/ini.php", map[string]string{"PHP_INI_SCAN_DIR": guest, "PHPRC": guest}), nil)
+	res, err := dialFastCGI(t, addr).do(1, false, nginxFastCGIParams(root, "GET", "/ini.php", map[string]string{"PHP_INI_SCAN_DIR": guest, "PHPRC": guest}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -862,7 +864,7 @@ func TestFastCGIParamsDoNotLoadINI(t *testing.T) {
 // PHP_INI_SCAN_DIR=/x: would set PHP_INI_SCAN_DIR, and one such as
 // SCRIPT_FILENAME=/up.jpg/ would replace the script. They are dropped.
 func TestFastCGIParamNamesWithEquals(t *testing.T) {
-	addr, root := startFCGIScripts(t, map[string]string{
+	addr, root := startFastCGIScripts(t, map[string]string{
 		"index.php": `<?php echo "index ", ini_get("cgi.fix_pathinfo");`,
 		"up.jpg":    `<?php echo "uploaded";`,
 	}, func(cfg *server.FastCGIConfig) { cfg.NoWorkers = true })
@@ -879,7 +881,7 @@ func TestFastCGIParamNamesWithEquals(t *testing.T) {
 	}
 	// Map order decided which of two SCRIPT_FILENAMEs won, so a few times.
 	for range 10 {
-		res, err := dialFCGI(t, addr).do(1, false, params(root, "GET", "/index.php", extra), nil)
+		res, err := dialFastCGI(t, addr).do(1, false, nginxFastCGIParams(root, "GET", "/index.php", extra), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -896,7 +898,7 @@ func TestFastCGIParamNamesWithEquals(t *testing.T) {
 // runs.
 func TestFastCGIRedirectURLLimitExtensions(t *testing.T) {
 	for _, noWorkers := range []bool{false, true} {
-		addr, root := startFCGIScripts(t, map[string]string{
+		addr, root := startFastCGIScripts(t, map[string]string{
 			"index.php": `<?php echo "index";`,
 		}, func(cfg *server.FastCGIConfig) { cfg.NoWorkers = noWorkers })
 		if err := os.Mkdir(filepath.Join(root, "up"), 0o700); err != nil {
@@ -913,8 +915,8 @@ func TestFastCGIRedirectURLLimitExtensions(t *testing.T) {
 			{filepath.Join(root, "up", "evil.jpg", "x"), http.StatusForbidden, ""},
 			{filepath.Join(root, "index.php"), http.StatusOK, "index"},
 		} {
-			p := params(root, "GET", "/index.php", map[string]string{"PATH_TRANSLATED": tt.translated, "REDIRECT_URL": ""})
-			res, err := dialFCGI(t, addr).do(1, false, p, nil)
+			p := nginxFastCGIParams(root, "GET", "/index.php", map[string]string{"PATH_TRANSLATED": tt.translated, "REDIRECT_URL": ""})
+			res, err := dialFastCGI(t, addr).do(1, false, p, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -931,7 +933,7 @@ func TestFastCGIRedirectURLLimitExtensions(t *testing.T) {
 // and an empty SCRIPT_FILENAME, which php-cgi keeps and dies on. A missing
 // SCRIPT_FILENAME falls back to PATH_TRANSLATED, as in php-cgi.
 func TestFastCGIScriptPathEdges(t *testing.T) {
-	addr, root := startFCGIScripts(t, map[string]string{"index.php": `<?php echo "index";`}, func(*server.FastCGIConfig) {})
+	addr, root := startFastCGIScripts(t, map[string]string{"index.php": `<?php echo "index";`}, func(*server.FastCGIConfig) {})
 	if err := os.Mkdir(filepath.Join(root, "up"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -953,11 +955,11 @@ func TestFastCGIScriptPathEdges(t *testing.T) {
 		{"no SCRIPT_FILENAME", map[string]string{"PATH_TRANSLATED": index}, "SCRIPT_FILENAME", http.StatusOK, "index"},
 		{"no SCRIPT_FILENAME, an upload", map[string]string{"PATH_TRANSLATED": filepath.Join(root, "up", "evil.jpg")}, "SCRIPT_FILENAME", http.StatusForbidden, ""},
 	} {
-		p := params(root, "GET", "/index.php", tt.set)
+		p := nginxFastCGIParams(root, "GET", "/index.php", tt.set)
 		if tt.unset != "" {
 			delete(p, tt.unset)
 		}
-		res, err := dialFCGI(t, addr).do(1, false, p, nil)
+		res, err := dialFastCGI(t, addr).do(1, false, p, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", tt.name, err)
 		}
@@ -966,7 +968,7 @@ func TestFastCGIScriptPathEdges(t *testing.T) {
 		}
 	}
 	// The worker took none of them hard.
-	if res, err := dialFCGI(t, addr).do(1, false, params(root, "GET", "/index.php", nil), nil); err != nil || res.Body != "index" {
+	if res, err := dialFastCGI(t, addr).do(1, false, nginxFastCGIParams(root, "GET", "/index.php", nil), nil); err != nil || res.Body != "index" {
 		t.Errorf("after: %v %+v", err, res)
 	}
 }

@@ -31,7 +31,7 @@ func TestHTTPWorkers(t *testing.T) {
 			c.NoWorkers = noWorkers
 		})
 		for i := range 5 {
-			res, body := get(t, srv.URL+"/")
+			res, body := httpGet(t, srv.URL+"/")
 			if res.StatusCode != 200 || body != "1" {
 				t.Errorf("no workers %v, request %d: %d %q", noWorkers, i, res.StatusCode, body)
 			}
@@ -64,8 +64,8 @@ echo json_encode([$s["file_cache_only"] ?? false, ($s["opcache_statistics"]["hit
 			c.NoWorkers = noWorkers
 			c.OpcacheDir = t.TempDir()
 		})
-		get(t, srv.URL+"/")
-		_, body := get(t, srv.URL+"/")
+		httpGet(t, srv.URL+"/")
+		_, body := httpGet(t, srv.URL+"/")
 		want := `[false,true]`
 		if noWorkers {
 			want = `[true,false]`
@@ -103,7 +103,7 @@ func TestHTTPSlowBody(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if res, body := get(t, srv.URL+"/"); res.StatusCode != 200 || body != "0" {
+	if res, body := httpGet(t, srv.URL+"/"); res.StatusCode != 200 || body != "0" {
 		t.Errorf("another request while a body stalls: %d %q", res.StatusCode, body)
 	}
 
@@ -137,7 +137,7 @@ func TestHTTPNoOpcache(t *testing.T) {
 			c.NoWorkers = noWorkers
 			c.NoOpcache = true
 		})
-		if _, body := get(t, srv.URL+"/"); body != "false" {
+		if _, body := httpGet(t, srv.URL+"/"); body != "false" {
 			t.Errorf("no workers %v: opcache_get_status() = %s", noWorkers, body)
 		}
 	}

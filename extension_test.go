@@ -167,7 +167,7 @@ func TestExtensionRedis(t *testing.T) {
 			if err != nil {
 				return
 			}
-			go redisFake(conn, &data)
+			go fakeRedisForExtension(conn, &data)
 		}
 	}()
 	out, code := runExtension(t, newExtensionEngine(t), "-d", "extension=redis", "-r", fmt.Sprintf(`
@@ -189,7 +189,7 @@ func TestExtensionRedis(t *testing.T) {
 	}
 }
 
-func redisFake(conn net.Conn, data *sync.Map) {
+func fakeRedisForExtension(conn net.Conn, data *sync.Map) {
 	defer func() { _ = conn.Close() }()
 	r := bufio.NewReader(conn)
 	for {

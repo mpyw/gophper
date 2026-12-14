@@ -35,7 +35,7 @@ func testMergeINIFile(t *testing.T, section string) {
 		c.Mounts = []server.Mount{{Dir: dir}}
 		c.INI = ini
 	})
-	if _, body := get(t, srv.URL+"/"); body != "99M" {
+	if _, body := httpGet(t, srv.URL+"/"); body != "99M" {
 		t.Errorf("%s: memory_limit = %q, want 99M", section, body)
 	}
 }

@@ -24,7 +24,7 @@ import (
 	"github.com/mpyw/gophper"
 )
 
-func runCLI(t *testing.T, stdin string, args ...string) (string, int) {
+func runEngineCLIWithStdin(t *testing.T, stdin string, args ...string) (string, int) {
 	t.Helper()
 	var out bytes.Buffer
 	code, err := newTestEngine(t).RunCLI(context.Background(), gophper.Options{
@@ -46,7 +46,7 @@ func TestSmoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, code := runCLI(t, "piped line\n", gophper.HostToGuest(script))
+	out, code := runEngineCLIWithStdin(t, "piped line\n", gophper.HostToGuest(script))
 	if code != 0 {
 		t.Fatalf("exit code %d\n%s", code, out)
 	}
@@ -68,7 +68,7 @@ func TestSmoke(t *testing.T) {
 
 // Fatal errors unwind through longjmp, which needs wasm exception handling.
 func TestFatalErrorRunsShutdownFunctions(t *testing.T) {
-	out, code := runCLI(t, "", "-r", `register_shutdown_function(fn () => print("shutdown\n")); undefined_fn();`)
+	out, code := runEngineCLIWithStdin(t, "", "-r", `register_shutdown_function(fn () => print("shutdown\n")); undefined_fn();`)
 	if code != 255 {
 		t.Errorf("exit code = %d, want 255", code)
 	}
@@ -99,7 +99,7 @@ func TestDir(t *testing.T) {
 }
 
 func TestExitCode(t *testing.T) {
-	if _, code := runCLI(t, "", "-r", `function a($n) { $n === 0 ? exit(7) : a($n - 1); } a(100);`); code != 7 {
+	if _, code := runEngineCLIWithStdin(t, "", "-r", `function a($n) { $n === 0 ? exit(7) : a($n - 1); } a(100);`); code != 7 {
 		t.Errorf("exit code = %d, want 7", code)
 	}
 }
