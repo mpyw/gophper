@@ -19,41 +19,8 @@ import (
 	"github.com/mpyw/gophper"
 )
 
-// runPHP runs code with the host file system mounted and host access, as the CLI does.
-//
-//declscope:shared // net_test.go and database_test.go
-func runPHP(t *testing.T, code string) (string, int) {
-	t.Helper()
-	var out bytes.Buffer
-	exit, err := newTestEngine(t).RunCLI(context.Background(), gophper.Options{
-		Args:   []string{"-r", code},
-		Stdout: &out,
-		Stderr: &out,
-		// As the CLI: the whole host is mounted, and PHP starts in the
-		// directory the test runs in. On Windows, / is no directory.
-		Dir:       gophper.HostToGuest(netWorkingDir(t)),
-		FS:        gophper.HostFS(),
-		HostPath:  gophper.HostPaths,
-		Processes: true,
-		Network:   true,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out.String(), exit
-}
-
-func netWorkingDir(t *testing.T) string {
-	t.Helper()
-	wd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return wd
-}
-
-// echoServer answers each line with "echo: <line>".
-func echoServer(t *testing.T, network, addr string) net.Listener {
+// startNetEchoServer answers each line with "echo: <line>".
+func startNetEchoServer(t *testing.T, network, addr string) net.Listener {
 	t.Helper()
 	l, err := net.Listen(network, addr)
 	if err != nil {
@@ -83,7 +50,7 @@ func echoServer(t *testing.T, network, addr string) net.Listener {
 }
 
 func TestSocketTCP(t *testing.T) {
-	l := echoServer(t, "tcp", "127.0.0.1:0")
+	l := startNetEchoServer(t, "tcp", "127.0.0.1:0")
 	addr, ok := l.Addr().(*net.TCPAddr)
 	if !ok {
 		t.Fatalf("listener address: %T", l.Addr())
@@ -119,7 +86,7 @@ func TestSocketHTTPWrapper(t *testing.T) {
 }
 
 func TestSocketDNS(t *testing.T) {
-	l := echoServer(t, "tcp", "127.0.0.1:0")
+	l := startNetEchoServer(t, "tcp", "127.0.0.1:0")
 	addr, ok := l.Addr().(*net.TCPAddr)
 	if !ok {
 		t.Fatalf("listener address: %T", l.Addr())
@@ -196,7 +163,7 @@ func TestSocketUnix(t *testing.T) {
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	path := filepath.Join(dir, "echo.sock")
-	echoServer(t, "unix", path)
+	startNetEchoServer(t, "unix", path)
 	out, code := runPHP(t, fmt.Sprintf(`
 		$fp = stream_socket_client("unix://%s", $errno, $errstr, 5) or die("$errno $errstr");
 		fwrite($fp, "over unix\n");
@@ -217,7 +184,7 @@ func TestSocketUnixSandbox(t *testing.T) {
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	path := filepath.Join(dir, "echo.sock")
-	echoServer(t, "unix", path)
+	startNetEchoServer(t, "unix", path)
 	var out bytes.Buffer
 	_, err = newTestEngine(t).RunCLI(context.Background(), gophper.Options{
 		Args: []string{"-r", fmt.Sprintf(`var_dump(@stream_socket_client("unix://%s", $errno, $errstr, 5), $errno);`,
@@ -499,7 +466,7 @@ func TestSocketUnixDatagramInPHP(t *testing.T) {
 // STREAM_CLIENT_ASYNC_CONNECT is a non-blocking connect(2): select says
 // when it is done, and a failure shows on the first write.
 func TestSocketAsyncConnect(t *testing.T) {
-	l := echoServer(t, "tcp", "127.0.0.1:0")
+	l := startNetEchoServer(t, "tcp", "127.0.0.1:0")
 	closed, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

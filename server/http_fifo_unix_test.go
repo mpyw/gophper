@@ -23,7 +23,7 @@ func TestHTTPScriptNameNotAFile(t *testing.T) {
 		cfg.Root = root
 		cfg.NoFrontController = true
 	})
-	if res, body := get(t, srv.URL+"/pipe.php"); res.StatusCode != http.StatusNotFound {
+	if res, body := httpGet(t, srv.URL+"/pipe.php"); res.StatusCode != http.StatusNotFound {
 		t.Errorf("%d %q", res.StatusCode, body)
 	}
 }
