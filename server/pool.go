@@ -16,8 +16,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/tetratelabs/wazero"
-
 	"github.com/mpyw/gophper"
 	"github.com/mpyw/gophper/internal/hostpath"
 )
@@ -32,7 +30,7 @@ type pool struct {
 	//declscope:private
 	engine *gophper.Engine
 	//declscope:private
-	fs wazero.FSConfig
+	fs gophper.FSConfig
 	//declscope:private
 	mounts []Mount
 	//declscope:private
@@ -145,9 +143,7 @@ func newPool(engine *gophper.Engine, cfg PHPConfig, files map[string]string) (*p
 		// of the current drive, and no PHP path maps to it.
 		return nil, fmt.Errorf("temp directory %q: not an absolute path", tempDir)
 	}
-	// PHP sees it at /tmp whatever its host path, so its real path costs
-	// nothing. wazero failed to read a nested mount, such as a project
-	// under /tmp, below a root that was a symlink, as macOS's /tmp is.
+	// macOS's /tmp is a symlink, and a mount's root must be a directory.
 	if real, err := filepath.EvalSymlinks(tempDir); err == nil {
 		tempDir = real
 	}
@@ -209,7 +205,7 @@ func newPool(engine *gophper.Engine, cfg PHPConfig, files map[string]string) (*p
 		}
 	}
 
-	fs := wazero.NewFSConfig()
+	fs := gophper.NewFSConfig()
 	for _, m := range cfg.Mounts {
 		if m.ReadOnly {
 			fs = fs.WithReadOnlyDirMount(m.Dir, hostpath.Guest(m.Dir))
@@ -308,10 +304,7 @@ func poolVariable(kv string, names []string) bool {
 
 // checkStart starts php-cgi -v as each instance starts: its php.ini and
 // mounts, under its memory cap. Opcache's shared memory, 64 MB for a
-// worker, may not fit the cap, and then every request would fail. It also
-// compiles php-cgi.wasm, which on a cold cache took most of a worker's
-// time to listen. Engine.Compile would compile php.wasm too, which the
-// server never runs.
+// worker, may not fit the cap, and then every request would fail.
 func (p *pool) checkStart() error {
 	var out bytes.Buffer
 	code, err := p.engine.RunCGI(context.Background(), gophper.Options{

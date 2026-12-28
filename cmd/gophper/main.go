@@ -1,4 +1,4 @@
-// Command gophper runs PHP on wazero.
+// Command gophper runs PHP, translated to Go.
 //
 //	gophper php [php options] [file] [args...]   the php CLI
 //	gophper serve [options]                      an HTTP(S) server for a PHP app
@@ -30,7 +30,6 @@ import (
 	"time"
 
 	phpwasm "github.com/mpyw/gophper-wasm"
-	phpext "github.com/mpyw/gophper-wasm/ext"
 	"github.com/urfave/cli/v3"
 	"golang.org/x/crypto/acme/autocert"
 
@@ -82,7 +81,7 @@ var version string
 
 // mainVersion is the release, or the module version go install built. A
 // bug report needs what is inside too: the PHP release, the gophper-wasm
-// build of it, wazero, and Go with the platform.
+// build of it, and Go with the platform.
 func mainVersion() string {
 	v := version
 	info, ok := debug.ReadBuildInfo()
@@ -95,7 +94,7 @@ func mainVersion() string {
 		v = "v" + v
 	}
 	inside := []string{"PHP " + phpwasm.PHPVersion}
-	for _, path := range []string{"github.com/mpyw/gophper-wasm", "github.com/tetratelabs/wazero"} {
+	for _, path := range []string{"github.com/mpyw/gophper-wasm"} {
 		inside = append(inside, mainModuleVersion(info, ok, path))
 	}
 	inside = append(inside, runtime.Version()+" "+runtime.GOOS+"/"+runtime.GOARCH)
@@ -121,28 +120,33 @@ func mainModuleVersion(info *debug.BuildInfo, ok bool, path string) string {
 	return name + " (devel)"
 }
 
+// mainCacheDir is gophper's directory in the user's cache, or empty when
+// the user has none.
+func mainCacheDir() string {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "gophper")
+}
+
 func newRootCommand() *cli.Command {
 	return &cli.Command{
 		Name:    "gophper",
-		Usage:   "run PHP on WebAssembly, with no cgo",
+		Usage:   "run PHP inside Go, with no cgo",
 		Version: mainVersion(),
 		// main prints errors and exits; urfave/cli must not do it as well.
 		ExitErrHandler: func(context.Context, *cli.Command, error) {},
 		Flags: []cli.Flag{
 			&cli.StringFlag{
-				Name:    "extension-dir",
-				Usage:   "directory of extensions (.so wasm side modules) that extension= and dl() load",
-				Sources: env("EXTENSION_DIR"),
-			},
-			&cli.StringFlag{
 				Name:    "cache-dir",
-				Value:   gophper.DefaultEngineConfig().CacheDir,
-				Usage:   "where compiled code is kept between runs",
+				Value:   mainCacheDir(),
+				Usage:   "where the program that PHP_BINARY names is kept",
 				Sources: env("CACHE_DIR"),
 			},
 			&cli.BoolFlag{
 				Name:    "no-cache",
-				Usage:   "compile the PHP binaries on every start",
+				Usage:   "keep that program in a temporary directory instead",
 				Sources: env("NO_CACHE"),
 			},
 		},
@@ -171,25 +175,6 @@ func newRootCommand() *cli.Command {
 				Name:   "licenses",
 				Usage:  "print the licenses of gophper and everything it contains",
 				Action: licensesAction,
-			},
-			{
-				Name:  "extension",
-				Usage: "manage the extensions that come with gophper",
-				Commands: []*cli.Command{
-					{
-						Name:   "list",
-						Usage:  "list the extensions that come with gophper",
-						Action: extensionListAction,
-					},
-					{
-						Name:      "install",
-						Usage:     "write extensions to --extension-dir as <name>.so",
-						ArgsUsage: "name...",
-						Description: "Then load one with extension=<name>, as in\n" +
-							"\"gophper --extension-dir DIR php -d extension=<name>\".",
-						Action: extensionInstallAction,
-					},
-				},
 			},
 			{
 				Name:  "fcgi",
@@ -418,35 +403,27 @@ func newEngine(ctx context.Context, cmd *cli.Command) (*gophper.Engine, error) {
 
 // engineConfig reads the global options.
 func engineConfig(cmd *cli.Command) (gophper.EngineConfig, error) {
-	cfg := gophper.EngineConfig{CacheDir: cmd.String("cache-dir")}
+	cacheDir := cmd.String("cache-dir")
 	// The global options again, for PHP_BINARY's script.
 	var global []string
 	if cmd.Bool("no-cache") {
-		cfg.CacheDir = ""
+		cacheDir = ""
 		global = append(global, "--no-cache")
-	} else if cfg.CacheDir != "" {
-		abs, err := filepath.Abs(cfg.CacheDir)
+	} else if cacheDir != "" {
+		abs, err := filepath.Abs(cacheDir)
 		if err != nil {
 			return gophper.EngineConfig{}, err
 		}
-		cfg.CacheDir = abs
+		cacheDir = abs
 		global = append(global, "--cache-dir", abs)
 	}
-	if dir := cmd.String("extension-dir"); dir != "" {
-		abs, err := filepath.Abs(dir)
-		if err != nil {
-			return gophper.EngineConfig{}, err
-		}
-		cfg.ExtensionDir = abs
-		global = append(global, "--extension-dir", abs)
-	}
-	bin, err := phpBinaryScript(cfg.CacheDir, global)
+	bin, err := phpBinaryScript(cacheDir, global)
 	if err != nil {
 		// PHP still runs. Only PHP_BINARY is empty.
+		bin = ""
 		logf(cmd.Root().ErrWriter, "gophper: PHP_BINARY: %v\n", err)
 	}
-	cfg.PHPBinary = bin
-	return cfg, nil
+	return gophper.EngineConfig{PHPBinary: bin}, nil
 }
 
 // phpConfig reads the options in phpFlags. The returned function closes
@@ -704,7 +681,7 @@ func serveServers(h http.Handler, listen string, domains []string, cert, key str
 		m := &autocert.Manager{
 			Prompt:     autocert.AcceptTOS,
 			HostPolicy: autocert.HostWhitelist(domains...),
-			Cache:      autocert.DirCache(filepath.Join(gophper.DefaultEngineConfig().CacheDir, "autocert")),
+			Cache:      autocert.DirCache(filepath.Join(mainCacheDir(), "autocert")),
 		}
 		srv.TLSConfig = m.TLSConfig()
 		// :80 answers the ACME challenge and redirects everything else to HTTPS.
@@ -789,66 +766,6 @@ func fcgiListen(listen string, mode os.FileMode) (net.Listener, error) {
 		}
 	}
 	return l, nil
-}
-
-func extensionListAction(_ context.Context, cmd *cli.Command) error {
-	for _, name := range phpext.Names() {
-		if _, err := fmt.Fprintln(cmd.Root().Writer, name); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// extensionOpen and extensionOpenFile are vars so that a test can be a
-// broken copy of gophper-wasm, as a replace directive may give.
-var (
-	extensionOpen     = phpext.Open
-	extensionOpenFile = phpext.OpenFile
-)
-
-func extensionInstallAction(_ context.Context, cmd *cli.Command) error {
-	dir := cmd.Root().String("extension-dir")
-	switch {
-	case dir == "":
-		return errors.New("extension install: set --extension-dir, before the subcommand")
-	case cmd.Args().Len() == 0:
-		return fmt.Errorf("extension install: name an extension (%s)", strings.Join(phpext.Names(), ", "))
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	for _, name := range cmd.Args().Slice() {
-		if !slices.Contains(phpext.Names(), name) {
-			return fmt.Errorf("extension install: no extension %q (%s)", name, strings.Join(phpext.Names(), ", "))
-		}
-		so, err := extensionOpen(name)
-		if err != nil {
-			return err
-		}
-		path := filepath.Join(dir, name+".so")
-		if err := os.WriteFile(path, so, 0o644); err != nil {
-			return err
-		}
-		if _, err := fmt.Fprintln(cmd.Root().Writer, path); err != nil {
-			return err
-		}
-		// Such as intl's ICU data, which it reads from the same directory.
-		for _, file := range phpext.Files(name) {
-			b, err := extensionOpenFile(name, file)
-			if err != nil {
-				return err
-			}
-			path := filepath.Join(dir, file)
-			if err := os.WriteFile(path, b, 0o644); err != nil {
-				return err
-			}
-			if _, err := fmt.Fprintln(cmd.Root().Writer, path); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 // parseSize reads a byte count such as 64M or 1G. "0" means no limit: -1.

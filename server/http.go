@@ -84,7 +84,7 @@ func NewHTTPHandler(engine *gophper.Engine, cfg HTTPConfig) (*HTTPHandler, error
 		cfg.Router = filepath.Join(root, cfg.Router)
 	}
 
-	// Before newPool, which may compile php-cgi.wasm for seconds first.
+	// Before newPool, which starts PHP.
 	if err := poolCheckMounts(cfg.Mounts); err != nil {
 		return nil, err
 	}

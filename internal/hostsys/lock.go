@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/mpyw/gophper/internal/wasi"
-	"github.com/tetratelabs/wazero/api"
 )
 
 // flock(2) operations, as wasi-libc's <sys/file.h> numbers them.
@@ -31,7 +30,7 @@ type systemLockExports struct {
 
 // lock does flock(2) on the host file at path, for the guest fd. Each guest
 // fd has its own host file, so two fds conflict as two open files do.
-func (x systemLockExports) lock(ctx context.Context, m api.Module, fd int32, pathPtr, pathLen uint32, op int32) int32 {
+func (x systemLockExports) lock(ctx context.Context, m wasi.Module, fd int32, pathPtr, pathLen uint32, op int32) int32 {
 	s := x.from(ctx)
 	b, _ := m.Memory().Read(pathPtr, pathLen)
 	path := string(b)

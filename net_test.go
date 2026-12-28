@@ -314,17 +314,20 @@ func TestSocketCancelWhileReading(t *testing.T) {
 			_ = c.Close()
 		}
 	}()
+	e := newTestEngine(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	_, err = newTestEngine(t).RunCLI(ctx, gophper.Options{
+	_, err = e.RunCLI(ctx, gophper.Options{
 		Args: []string{"-r", fmt.Sprintf(`$fp = fsockopen("127.0.0.1", %d); fgets($fp);`, addr.Port)},
 		FS:   gophper.HostFS(),
+		// Without it, the script would end at once with no socket to read.
+		Network: true,
 	})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("err = %v, want context.DeadlineExceeded", err)
 	}
-	if d := time.Since(start); d > 2*time.Second {
+	if d := time.Since(start); d < 250*time.Millisecond || d > 2*time.Second {
 		t.Errorf("took %s", d)
 	}
 }

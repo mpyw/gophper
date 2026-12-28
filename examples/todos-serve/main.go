@@ -36,7 +36,7 @@ func run(ctx context.Context, listen, app string) (err error) {
 		return err
 	}
 
-	engine, err := gophper.NewEngine(ctx, gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(ctx, gophper.EngineConfig{})
 	if err != nil {
 		return err
 	}

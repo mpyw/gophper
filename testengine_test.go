@@ -12,7 +12,7 @@ import (
 //declscope:shared // engine_test.go and net_test.go
 func newTestEngine(t *testing.T) *gophper.Engine {
 	t.Helper()
-	e, err := gophper.NewEngine(context.Background(), gophper.DefaultEngineConfig())
+	e, err := gophper.NewEngine(context.Background(), gophper.EngineConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}

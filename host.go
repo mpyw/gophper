@@ -1,16 +1,12 @@
 package gophper
 
-import (
-	"github.com/tetratelabs/wazero"
-
-	"github.com/mpyw/gophper/internal/hostpath"
-)
+import "github.com/mpyw/gophper/internal/hostpath"
 
 // HostFS returns a file system config that mounts the whole host: "/" on
 // Unix, and each drive at /c, /d and so on on Windows. Paths inside PHP
 // are then HostToGuest of host paths.
-func HostFS() wazero.FSConfig {
-	fs := wazero.NewFSConfig()
+func HostFS() FSConfig {
+	fs := NewFSConfig()
 	for _, r := range hostpath.Roots() {
 		fs = fs.WithDirMount(r.Host, r.Guest)
 	}

@@ -28,6 +28,8 @@ native() { if command -v cygpath >/dev/null; then cygpath -w "$1"; else echo "$1
 
 expect "--version" "$version" "$(run --version | grep -o "$version" | head -n1)"
 expect "php -r" "hello" "$(run php -r 'echo "hello";')"
+# ICU's data is a file of its own, inside the binary.
+expect "intl" "1,234.5" "$(run php -r 'echo (new NumberFormatter("en_US", NumberFormatter::DECIMAL))->format(1234.5);')"
 
 mkdir -p "$work/app/src/Util" "$work/app/public"
 cat >"$work/app/autoload.php" <<'PHP'
@@ -81,7 +83,6 @@ expect "php relative script" "$want_cli" "$(cd "$work/app" && run php main.php)"
 expect "php absolute script" "$want_cli" "$(run php "$(native "$work/app/main.php")")"
 
 # serve on a free port, read from its "serving ... on http://ADDR" line.
-# The first run compiles PHP, which takes a while on a runner.
 log=$work/serve.log
 (cd "$work/app" && exec "$bin" serve --root public --listen 127.0.0.1:0) 2>"$log" &
 pid=$!

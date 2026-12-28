@@ -33,7 +33,7 @@ func startHTTP(t *testing.T) *httptest.Server {
 //declscope:shared // worker_test.go
 func startHTTPWith(t *testing.T, configure func(*server.HTTPConfig)) *httptest.Server {
 	t.Helper()
-	engine, err := gophper.NewEngine(context.Background(), gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(context.Background(), gophper.EngineConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestHTTPHeaderUnderscore(t *testing.T) {
 }
 
 func TestHTTPS(t *testing.T) {
-	engine, err := gophper.NewEngine(context.Background(), gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(context.Background(), gophper.EngineConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestHTTPProjectLayout(t *testing.T) {
 }
 
 func TestHTTPBadMount(t *testing.T) {
-	engine, err := gophper.NewEngine(context.Background(), gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(context.Background(), gophper.EngineConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +286,7 @@ func TestHTTPBadMount(t *testing.T) {
 }
 
 func TestHTTPRootOutsideMounts(t *testing.T) {
-	engine, err := gophper.NewEngine(context.Background(), gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(context.Background(), gophper.EngineConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +300,7 @@ func TestHTTPRootOutsideMounts(t *testing.T) {
 
 // A config that passes the mount checks still fails in newPool.
 func TestHTTPBadPool(t *testing.T) {
-	engine, err := gophper.NewEngine(context.Background(), gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(context.Background(), gophper.EngineConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -513,7 +513,7 @@ func TestHTTPScriptSourceStaysHidden(t *testing.T) {
 
 // TestHTTPEngineClosed answers 502 when PHP cannot run at all, and logs why.
 func TestHTTPEngineClosed(t *testing.T) {
-	engine, err := gophper.NewEngine(context.Background(), gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(context.Background(), gophper.EngineConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -686,7 +686,7 @@ func TestHTTPFlushFails(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "out.php"), []byte(`<?php echo "x";`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	engine, err := gophper.NewEngine(context.Background(), gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(context.Background(), gophper.EngineConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -723,7 +723,7 @@ func TestHTTPWriteFails(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "out.php"), []byte(`<?php echo "x"; flush(); echo "y";`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	engine, err := gophper.NewEngine(context.Background(), gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(context.Background(), gophper.EngineConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}

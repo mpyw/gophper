@@ -160,7 +160,7 @@ func startFastCGI(t testing.TB, ini ...string) (addr, root string) {
 func startFastCGIWith(t testing.TB, configure func(*server.FastCGIConfig)) (addr, root string) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	engine, err := gophper.NewEngine(ctx, gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(ctx, gophper.EngineConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -524,7 +524,7 @@ func TestFastCGIAllowedClients(t *testing.T) {
 }
 
 func TestFastCGIConfigErrors(t *testing.T) {
-	engine, err := gophper.NewEngine(context.Background(), gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(context.Background(), gophper.EngineConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -573,7 +573,7 @@ func TestFastCGIAllowedClientAddress(t *testing.T) {
 
 // AllowedClients applies to TCP. A Unix socket is guarded by its file mode.
 func TestFastCGIAllowedClientsUnix(t *testing.T) {
-	engine, err := gophper.NewEngine(context.Background(), gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(context.Background(), gophper.EngineConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}

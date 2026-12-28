@@ -32,24 +32,24 @@ array(5) {
     ["result"]=>
     int(832040)
     ["ms"]=>
-    float(253.794)
+    float(179.206)
   }
   ["go"]=>
   array(2) {
     ["result"]=>
     int(832040)
     ["ms"]=>
-    float(2.707)
+    float(2.545)
   }
   ["same"]=>
   bool(true)
   ["go_faster_by"]=>
-  float(93.8)
+  float(70.4)
 }
 ```
 
 The numbers are from an Apple Silicon Mac.
-Both sides run the same algorithm, so the gap is wazero's PHP against Go's machine code.
+Both sides run the same algorithm, so the gap is PHP's interpreter against Go's machine code.
 
 > [!NOTE]
 > `server.HTTPHandler` has no Go functions, so `main.go` runs `Engine.RunCGI` for each request itself.

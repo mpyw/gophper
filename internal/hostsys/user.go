@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/mpyw/gophper/internal/wasi"
-	"github.com/tetratelabs/wazero/api"
 )
 
 // What user_get looks up. Keep in sync with gophper-wasm (ABI.md).
@@ -21,7 +20,7 @@ const (
 // returns the number of groups.
 //
 //declscope:shared // system.go exports it
-func userIDs(_ context.Context, m api.Module, ids uint32, capacity int32) int32 {
+func userIDs(_ context.Context, m wasi.Module, ids uint32, capacity int32) int32 {
 	mem := m.Memory()
 	uid, gid, groups := userCurrentIDs()
 	mem.WriteUint32Le(ids, uid)
@@ -43,7 +42,7 @@ func userIDs(_ context.Context, m api.Module, ids uint32, capacity int32) int32 
 // exceed capacity to ask for more room, or -ENOENT.
 //
 //declscope:shared // system.go exports it
-func userGet(_ context.Context, m api.Module, kind, id int32, namePtr, nameLen, out uint32, capacity int32) int32 {
+func userGet(_ context.Context, m wasi.Module, kind, id int32, namePtr, nameLen, out uint32, capacity int32) int32 {
 	b, _ := m.Memory().Read(namePtr, nameLen)
 	name := string(b)
 	var fields []string
@@ -73,7 +72,7 @@ var userOSHostname = os.Hostname
 // userHostName writes the host name, and returns its length or -errno.
 //
 //declscope:shared // system.go exports it
-func userHostName(_ context.Context, m api.Module, out uint32, capacity int32) int32 {
+func userHostName(_ context.Context, m wasi.Module, out uint32, capacity int32) int32 {
 	name, err := userOSHostname()
 	if err != nil {
 		return -wasi.EIO

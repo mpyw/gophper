@@ -22,7 +22,7 @@ func (fastcgiGone) Write([]byte) (int, error) { return 0, errors.New("the web se
 // TestFastCGIPingStatusGone reports the ping and status requests as failed
 // when their answer cannot be written.
 func TestFastCGIPingStatusGone(t *testing.T) {
-	engine, err := gophper.NewEngine(context.Background(), gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(context.Background(), gophper.EngineConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}

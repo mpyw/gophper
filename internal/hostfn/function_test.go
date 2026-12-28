@@ -3,20 +3,11 @@ package hostfn
 import (
 	"context"
 	"errors"
+	"github.com/mpyw/gophper/internal/wasi"
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/tetratelabs/wazero"
-	"github.com/tetratelabs/wazero/api"
 )
-
-// functionGuestWasm is a module with one page of exported memory.
-var functionGuestWasm = []byte{
-	0x00, 'a', 's', 'm', 0x01, 0x00, 0x00, 0x00,
-	0x05, 0x03, 0x01, 0x00, 0x01,
-	0x07, 0x07, 0x01, 0x03, 'm', 'e', 'm', 0x02, 0x00,
-}
 
 const (
 	functionNameOff = 0
@@ -26,21 +17,15 @@ const (
 
 type functionHarness struct {
 	t *testing.T
-	m api.Module
+	m wasi.Module
 	f *Functions
 	x functionExports
 }
 
 func newFunctionHarness(t *testing.T, fns map[string]Function) *functionHarness {
 	t.Helper()
-	ctx := context.Background()
-	r := wazero.NewRuntime(ctx)
-	t.Cleanup(func() { _ = r.Close(ctx) })
-	m, err := r.Instantiate(ctx, functionGuestWasm)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := NewFunctions(ctx, fns)
+	m := make(wasi.Memory, 65536)
+	f := NewFunctions(context.Background(), fns)
 	return &functionHarness{t: t, m: m, f: f, x: functionExports{from: func(context.Context) *Functions { return f }}}
 }
 

@@ -7,8 +7,6 @@ import (
 	"strings"
 
 	"github.com/mpyw/gophper/internal/wasi"
-	"github.com/tetratelabs/wazero"
-	"github.com/tetratelabs/wazero/api"
 )
 
 // ExportDNS adds the resolver host functions, used by getaddrinfo(3) and
@@ -17,11 +15,11 @@ import (
 //
 // The lookups fail, with no query sent, for an instance whose Sockets has
 // no network.
-func ExportDNS(b wazero.HostModuleBuilder, from func(context.Context) *Sockets) {
+func ExportDNS(b wasi.Exports, from func(context.Context) *Sockets) {
 	x := dnsExports{from: from}
-	b.NewFunctionBuilder().WithFunc(x.lookup).Export("dns_lookup")
-	b.NewFunctionBuilder().WithFunc(x.reverse).Export("dns_reverse")
-	b.NewFunctionBuilder().WithFunc(x.query).Export("dns_query")
+	b["dns_lookup"] = x.lookup
+	b["dns_reverse"] = x.reverse
+	b["dns_query"] = x.query
 }
 
 type dnsExports struct {
@@ -40,7 +38,7 @@ func (x dnsExports) run(ctx context.Context) (wasi.Run, bool) {
 // lookup writes name's addresses as lines of text. family is 4, 6 or 0
 // for both. It returns the length, which exceeds outCap when the caller
 // must retry with more room, or -1 for an unknown name and -2 otherwise.
-func (x dnsExports) lookup(ctx context.Context, m api.Module, namePtr, nameLen uint32, family int32, outPtr, outCap uint32) int32 {
+func (x dnsExports) lookup(ctx context.Context, m wasi.Module, namePtr, nameLen uint32, family int32, outPtr, outCap uint32) int32 {
 	name, _ := m.Memory().Read(namePtr, nameLen)
 	network := "ip"
 	switch family {
@@ -74,7 +72,7 @@ func (x dnsExports) lookup(ctx context.Context, m api.Module, namePtr, nameLen u
 }
 
 // reverse writes the first name for an address, or returns -1.
-func (x dnsExports) reverse(ctx context.Context, m api.Module, addrPtr, addrLen, outPtr, outCap uint32) int32 {
+func (x dnsExports) reverse(ctx context.Context, m wasi.Module, addrPtr, addrLen, outPtr, outCap uint32) int32 {
 	addr, _ := m.Memory().Read(addrPtr, addrLen)
 	run, ok := x.run(ctx)
 	if !ok {

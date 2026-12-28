@@ -22,7 +22,7 @@ linters:
             - pkg: C
               desc: gophper is pure Go; cgo would bring back a C toolchain
             - pkg: unsafe
-              desc: raw memory belongs to wazero; use api.Memory
+              desc: raw memory belongs to gophper-wasm; use wasi.Memory
             - pkg: io/ioutil
               desc: deprecated; use io and os
 
@@ -52,9 +52,10 @@ linters:
             - "!**/testdata/**"
           allow:
             - $gostd
-            - github.com/tetratelabs/wazero
             - github.com/mpyw/gophper-wasm$
-            - github.com/mpyw/gophper/internal/dylink$
+            - github.com/mpyw/gophper-wasm/php$
+            - github.com/mpyw/gophper-wasm/php/base$
+            - github.com/mpyw/gophper/internal/hostfs$
             - github.com/mpyw/gophper/internal/hostnet$
             - github.com/mpyw/gophper/internal/hostproc$
             - github.com/mpyw/gophper/internal/hostsys$
@@ -72,7 +73,6 @@ linters:
             - "!$test"
           allow:
             - $gostd
-            - github.com/tetratelabs/wazero
             - github.com/mpyw/gophper$
             - github.com/mpyw/gophper/internal/fcgi$
             - github.com/mpyw/gophper/internal/hostpath$
@@ -85,13 +85,11 @@ linters:
             - "!$test"
           allow:
             - $gostd
-            - github.com/tetratelabs/wazero
             - github.com/urfave/cli/v3
             - golang.org/x/crypto/acme/autocert$
             - github.com/mpyw/gophper$
             - github.com/mpyw/gophper/server$
             - github.com/mpyw/gophper-wasm$
-            - github.com/mpyw/gophper-wasm/ext$
 
         # The examples use only what a library user can import.
         examples:
@@ -100,7 +98,6 @@ linters:
             - "**/examples/**"
           allow:
             - $gostd
-            - github.com/tetratelabs/wazero
             - github.com/mpyw/gophper$
             - github.com/mpyw/gophper/server$
 
@@ -135,7 +132,7 @@ linters:
             - "**/internal/hostvm/*.go"
           allow:
             - $gostd
-            - github.com/tetratelabs/wazero
+            - github.com/mpyw/gophper/internal/wasi$
 
         # Signals for the guest.
         hostsig:
@@ -144,17 +141,15 @@ linters:
             - "**/internal/hostsig/*.go"
           allow:
             - $gostd
-            - github.com/tetratelabs/wazero
             - github.com/mpyw/gophper/internal/wasi$
 
-        # Sockets and DNS for the guest: the standard library and wazero only.
+        # Sockets and DNS for the guest: the standard library only.
         hostnet:
           list-mode: strict
           files:
             - "**/internal/hostnet/*.go"
           allow:
             - $gostd
-            - github.com/tetratelabs/wazero
             - github.com/mpyw/gophper/internal/wasi$
             - github.com/mpyw/gophper/internal/hostpath$
             - golang.org/x/sys/windows$
@@ -166,7 +161,6 @@ linters:
             - "**/internal/hostproc/*.go"
           allow:
             - $gostd
-            - github.com/tetratelabs/wazero
             - github.com/mpyw/gophper/internal/hostnet$
             - github.com/mpyw/gophper/internal/wasi$
             - github.com/mpyw/gophper/internal/hostpath$
@@ -178,7 +172,7 @@ linters:
             - "**/internal/hostfn/*.go"
           allow:
             - $gostd
-            - github.com/tetratelabs/wazero
+            - github.com/mpyw/gophper/internal/wasi$
 
         # Users, file locks and the host name for the guest.
         hostsys:
@@ -187,28 +181,20 @@ linters:
             - "**/internal/hostsys/*.go"
           allow:
             - $gostd
-            - github.com/tetratelabs/wazero
             - github.com/mpyw/gophper/internal/wasi$
             - github.com/mpyw/gophper/internal/hostpath$
             - golang.org/x/sys/windows$
 
-        dylink:
+        # The file system PHP sees, from the caller's mounts.
+        hostfs:
           list-mode: strict
           files:
-            - "**/internal/dylink/*.go"
+            - "**/internal/hostfs/*.go"
           allow:
             - $gostd
-            - github.com/tetratelabs/wazero
-            - github.com/mpyw/gophper/internal/dylink/wasmbin$
-
-        # The wasm binary format needs only wazero's value types.
-        wasmbin:
-          list-mode: strict
-          files:
-            - "**/internal/dylink/wasmbin/*.go"
-          allow:
-            - $gostd
-            - github.com/tetratelabs/wazero/api$
+            - golang.org/x/sys/unix$
+            - golang.org/x/sys/windows$
+            - github.com/mpyw/gophper-wasm/php/base$
 
         # Tests use the public API, as users would.
         tests:
@@ -217,11 +203,11 @@ linters:
             - $test
           allow:
             - $gostd
-            - github.com/tetratelabs/wazero
             - github.com/mpyw/gophper$
             - github.com/mpyw/gophper/internal/fcgi$
             - github.com/mpyw/gophper/server$
             - github.com/mpyw/gophper/internal/wasi$
-            - github.com/mpyw/gophper-wasm/ext$
+            # What internal/hostfs returns.
+            - github.com/mpyw/gophper-wasm/php/base$
             # The adapter structs that a test of the DNS servers on Windows fills.
             - golang.org/x/sys/windows$

@@ -1,12 +1,12 @@
 # gophper
 
-The Go host that runs PHP from gophper-wasm on wazero. See README.md for the packages.
+The Go host that runs PHP from gophper-wasm, which is PHP translated to Go. See README.md for the packages.
 
 ## Rules
 
-- The PHP binaries live in github.com/mpyw/gophper-wasm. Its ABI.md is the contract with `engine.go` and `internal/host*`.
+- PHP lives in github.com/mpyw/gophper-wasm, as the Go packages `php` and `php/base`. Its ABI.md is the contract with `engine.go` and `internal/host*`.
 - `engineABIVersion` in `engine.go` must equal `phpwasm.ABIVersion`.
-- gophper-wasm's branches hold no binaries. Test against a local checkout only after building it (`gophper-wasm-upgrade` skill).
+- gophper-wasm's branches do not hold the generated code. Test against a local checkout only after building it (`gophper-wasm-upgrade` skill).
 - After `go.mod` changes, run `go generate ./cmd/gophper`. It collects the licenses of the linked modules for `gophper licenses`, and a test fails without it.
 - Check every error, or drop it with `_ =` and a comment saying why. errcheck runs with none of its default exclusions, in tests too. A diagnostic log goes through one helper per package (`writePoolLog`, `logf`) that drops write errors in one place.
 - Library users get a sandbox: host paths, processes, the network and the rest stay off in `Options` unless set. The CLI and `server` turn them on.
@@ -19,7 +19,7 @@ Read the matching one in `.agents/skills/` before you start. Each lists the desi
 | --- | --- |
 | `gophper-wasm-upgrade` | A new gophper-wasm release, a local checkout, or the host side of an ABI change |
 | `dependency-upgrade` | Go modules, the Go toolchain, or tools in `mise.toml` |
-| `wasm-host` | The Engine, instances, interrupts, signals, host access, `internal/dylink` |
+| `wasm-host` | The Engine, instances, interrupts, signals, host access, `internal/hostfs` |
 | `server` | `serve` and `fcgi`: routing, workers, opcache, php.ini, options |
 | `performance` | Measuring, or changing README's numbers |
 | `declscope-authoring` | Adding, naming or moving any declaration |
@@ -41,3 +41,5 @@ declscope runs with `.declscope.yaml` (`qualify: ondemand`, `exported: true`).
 | Idea | Why not |
 | --- | --- |
 | Write the interpreter from scratch in Go | The standard library is far larger than the language core. |
+| PHP as a wasm binary on wazero | It took 0.18 s to start even from a warm cache, and 12 s from an empty one. `testdata/bench.php` took twice as long, and 4 workers over ten times the memory. |
+| Extensions loaded at run time | The translation is of the whole program. Each extension is built in instead. |

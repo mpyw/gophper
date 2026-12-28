@@ -5,11 +5,11 @@ description: Move gophper to a new gophper-wasm release, test gophper against a 
 
 # Upgrade gophper-wasm
 
-gophper-wasm's branches hold no binaries. Only its release tags carry them.
+gophper-wasm's branches do not hold the generated code. Only its release tags carry it.
 
 ## Before a release: test against a local checkout
 
-1. Build the checkout: `scripts/fetch.sh && scripts/deps.sh && scripts/build.sh && scripts/build-ext.sh` in `../gophper-wasm`.
+1. Build the checkout: `scripts/fetch.sh && scripts/deps.sh && scripts/build.sh && scripts/translate.sh` in `../gophper-wasm`.
 2. Point Go at it with a `go.work` outside the repository, so that it is never committed:
 
    ```sh
@@ -36,16 +36,16 @@ Then run everything in AGENTS.md's "Before you finish".
 
 ## The host side of an ABI change
 
-gophper-wasm's ABI.md is the contract. Every host function is in the host module "gophper", built in `engine.go`:
+gophper-wasm's ABI.md is the contract. Every host function is a method of `guestImports` in `guest_imports.go`, which calls:
 
-| Area | Exported by |
+| Area | Package |
 | --- | --- |
-| Timer | `internal/hostvm` (`ExportVM`) |
-| Signals | `internal/hostsig` (`ExportSignals`) |
-| Sockets, pipes, DNS | `internal/hostnet` (`ExportSockets`, `ExportDNS`) |
-| Processes | `internal/hostproc` (`ExportProcesses`) |
-| Users, locks, paths | `internal/hostsys` (`ExportSystem`) |
-| Go functions | `internal/hostfn` (`ExportFunctions`) |
+| Timer | `internal/hostvm` |
+| Signals | `internal/hostsig` |
+| Sockets, pipes, DNS | `internal/hostnet` |
+| Processes | `internal/hostproc` |
+| Users, locks, paths | `internal/hostsys` |
+| Go functions | `internal/hostfn` |
 
 A blocking call returns `EINTR` on an interrupt and `EIO` once the run is over, as ABI.md says. Read the wasm-host skill first.
 
@@ -53,4 +53,4 @@ A blocking call returns `EINTR` on an interrupt and `EIO` once the run is over, 
 
 | Idea | Why not |
 | --- | --- |
-| Ignoring the wasm binaries in Git | `go build` would need wasi-sdk, bison and re2c. They are committed in gophper-wasm instead. |
+| Generating PHP at `go build` | It would need wasi-sdk, bison, re2c and wasm2go. gophper-wasm's release tags hold the result instead. |

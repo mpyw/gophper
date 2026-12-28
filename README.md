@@ -12,13 +12,13 @@ Run PHP from Go with no cgo.
 
 </div>
 
-gophper runs php-src, compiled to WebAssembly, on [wazero](https://github.com/tetratelabs/wazero).
+gophper runs php-src itself, translated to Go by way of WebAssembly.
 It is the real Zend Engine, so the language behaves exactly like PHP.
 
 > [!WARNING]
 > This is an experiment. The API will change.
 
-The PHP binaries come from [gophper-wasm](https://github.com/mpyw/gophper-wasm), a Go module that embeds them.
+PHP comes from [gophper-wasm](https://github.com/mpyw/gophper-wasm), a Go module that holds it as Go code.
 Its README lists the versions of PHP and of every library inside.
 Only Go is needed, with no C compiler.
 
@@ -29,7 +29,7 @@ go get github.com/mpyw/gophper
 ```
 
 ```go
-engine, err := gophper.NewEngine(ctx, gophper.DefaultEngineConfig())
+engine, err := gophper.NewEngine(ctx, gophper.EngineConfig{})
 if err != nil {
 	return err
 }
@@ -71,9 +71,9 @@ code, err := engine.RunCLI(ctx, gophper.Options{
 > PHP gets nothing of the host unless `Options` says so: no files, no processes, no network.
 > See [Sandbox](#sandbox).
 
-> [!WARNING]
-> With an empty cache, the first run compiles PHP to machine code, which takes a while.
-> See [Compile cache](#compile-cache).
+> [!NOTE]
+> PHP is a lot of code. It adds about 140 MB to your program, and the first `go build` takes a few minutes.
+> Later builds take it from Go's build cache.
 
 ## Usage: As a Tool
 
@@ -122,7 +122,7 @@ gophper fcgi --listen unix:/run/gophper.sock --mount /var/www -d max_execution_t
 
 ## References
 
-- Library: [Packages](#packages), [Engine](#engine), [Go functions](#go-functions), [Sandbox](#sandbox), [Compile cache](#compile-cache)
+- Library: [Packages](#packages), [Engine](#engine), [Go functions](#go-functions), [Sandbox](#sandbox)
 - Tool: [Install](#install), [Commands](#commands), [Global options](#global-options), [gophper php](#gophper-php), [gophper serve](#gophper-serve), [gophper fcgi](#gophper-fcgi), [Options for serve and fcgi](#options-for-serve-and-fcgi)
 - Both: [Extensions](#extensions), [What works](#what-works), [Windows](#windows)
 
@@ -139,13 +139,10 @@ gophper fcgi --listen unix:/run/gophper.sock --mount /var/www -d max_execution_t
 
 | Call | What it does |
 | --- | --- |
-| `NewEngine(ctx, cfg)` | Prepares the runtime. The PHP binaries compile on first use. |
+| `NewEngine(ctx, cfg)` | Prepares an engine. It is safe for concurrent use. |
 | `Engine.RunCLI(ctx, opts)` | Runs the PHP CLI SAPI and returns its exit code |
 | `Engine.RunCGI(ctx, opts)` | Runs php-cgi once in CGI mode and returns its exit code. The request comes from CGI variables in `Env`, and the body from `Stdin`. The raw response goes to `Stdout`, headers included. |
-| `Engine.Compile(ctx)` | Compiles both binaries now, ahead of the first run |
-| `Engine.Close(ctx)` | Cancels the runs in progress and waits for them. Then it releases the runtime. A later run returns `ErrEngineClosed`. |
-
-Extensions load from `EngineConfig.ExtensionDir`. See [Extensions](#extensions).
+| `Engine.Close(ctx)` | Cancels the runs in progress and waits for them. A later run returns `ErrEngineClosed`. |
 
 ### Go functions
 
@@ -165,37 +162,16 @@ PHP gets nothing of the host unless `Options` says so:
 
 | Field | Meaning | Zero value |
 | --- | --- | --- |
-| `FS` | The directories PHP sees | No file system |
+| `FS` | The directories PHP sees, from `NewFSConfig` | No file system |
 | `HostPath` | Maps a path inside PHP to its host file, for permissions, owners, locks and child processes | No path has a host file |
 | `Processes` | PHP may start host programs. A child shares a `Stdin` that is a file. For any other, it reads nothing, so PHP keeps it all. | `proc_open` and the rest fail |
 | `Network` | PHP may use TCP, UDP and DNS, as the Go process can. Unix sockets go through `HostPath` instead. | Connections and servers fail with "Permission denied", and lookups fail |
 | `MemoryLimit` | Caps PHP's memory in bytes, its own code and data included. `memory_limit` cannot lift it. At the cap, PHP prints `Out of memory` and aborts, and the run returns an error. Set `memory_limit` below the cap to get PHP's own fatal error instead. | WebAssembly's 4 GiB |
 | `Signals` | Signals for PHP, as from `signal.Notify`. Handled ones run the `pcntl` handler. The rest end the run with exit code 128 plus the signal number. | No signals |
 
-> [!NOTE]
-> wazero gets only the deadline and the cancellation of a `ctx`.
-> Its values are not passed on, so wazero's experimental settings in them cannot get around these fields.
-> A `Function` still gets the values, and the cancel cause.
-
-### Compile cache
-
-`DefaultEngineConfig` keeps a per-user cache directory.
-It holds wazero's compiled code, and the PHP binaries decompressed.
-With the cache, `gophper php -r 'echo 1;'` takes about 0.18 seconds.
-Most of it is wazero validating the 16 MB binary, which it does even with the cache.
-
-> [!WARNING]
-> With an empty cache, the first run compiles PHP to machine code, which takes a while.
-> On an Apple Silicon Mac, php.wasm and php-cgi.wasm took 12 seconds together, and 0.3 seconds from the cache.
-> A small CI runner may take several times as long.
->
-> | Call | What it compiles |
-> | --- | --- |
-> | The first `RunCLI` or `RunCGI` | php.wasm, or php-cgi.wasm |
-> | `Engine.Compile` | Both, ahead of the first run |
-> | `server.NewHTTPHandler`, `server.NewFastCGIServer` | php-cgi.wasm, before they return, so the first request does not wait |
->
-> With `CacheDir` empty, as with `EngineConfig{}`, every new `Engine` compiles again.
+> [!IMPORTANT]
+> PHP cannot leave a mounted directory.
+> A symbolic link in it that leads outside does not open. Mount the link's target too, at its own path.
 
 ### Install
 
@@ -211,7 +187,7 @@ Releases cover macOS, Linux and Windows, each on amd64 and arm64.
 
 ```console
 $ gophper --version
-gophper version v0.1.0 (PHP 8.6.0, gophper-wasm v0.2.5, wazero v1.12.0, go1.27.1 darwin/arm64)
+gophper version v0.2.0 (PHP 8.6.0, gophper-wasm v0.3.0, go1.27.3 darwin/arm64)
 ```
 
 ### Commands
@@ -221,7 +197,6 @@ gophper version v0.1.0 (PHP 8.6.0, gophper-wasm v0.2.5, wazero v1.12.0, go1.27.1
 | `gophper php [php options] [file] [args...]` | The php CLI. Every argument goes to PHP. |
 | `gophper serve [options]` | Serves a PHP app over HTTP or HTTPS, with no web server in front |
 | `gophper fcgi [options]` | A FastCGI server, like php-fpm |
-| `gophper extension list` / `install NAME...` | Lists or installs the extensions that come with gophper. See [Extensions](#extensions). |
 | `gophper licenses` | Prints the licenses of gophper and everything in it |
 
 ### Global options
@@ -229,14 +204,13 @@ gophper version v0.1.0 (PHP 8.6.0, gophper-wasm v0.2.5, wazero v1.12.0, go1.27.1
 These go before the subcommand:
 
 ```sh
-gophper --extension-dir DIR serve
+gophper --cache-dir DIR serve
 ```
 
 | Option | Meaning |
 | --- | --- |
-| `--extension-dir DIR` | Extensions that `extension=` and `dl()` load. See [Extensions](#extensions). |
-| `--cache-dir DIR` | Where compiled code is kept between runs. Default: the user cache directory. |
-| `--no-cache` | Compile the PHP binaries on every start |
+| `--cache-dir DIR` | Where the program that `PHP_BINARY` names is kept. Default: the user cache directory. |
+| `--no-cache` | Keep that program in a temporary directory instead |
 
 Each option of every command also reads an environment variable: `GOPHPER_` and its name in upper snake case.
 For example, `--max-wait-time` reads `GOPHPER_MAX_WAIT_TIME`.
@@ -378,52 +352,24 @@ example.com {
 
 ### Extensions
 
-Extensions load at runtime, as `.so` files do in native PHP.
-Each one is a WebAssembly module, so one file runs on every platform.
+Every extension is built in. No other can be loaded, so `dl()` fails.
+A php.ini may still have a line such as `extension=intl`. It does nothing.
 
-gophper comes with some extensions. `gophper extension install` writes them to the extension directory:
-
-```sh
-gophper --extension-dir ./extensions extension install dl_test
-gophper --extension-dir ./extensions php -d extension=dl_test -r 'echo dl_test_test2("ext"), "\n";'
-```
-
-```
-extensions/dl_test.so
-Hello ext
-```
-
-| Command | What it does |
+| Area | Extensions |
 | --- | --- |
-| `gophper extension list` | Lists the extensions that come with gophper |
-| `gophper --extension-dir DIR extension install NAME...` | Writes them to `DIR` as `NAME.so` |
+| Text and data | bcmath, calendar, ctype, exif, fileinfo, filter, iconv, mbstring, tokenizer |
+| Compression | bz2, Phar, zip, zlib. zip has AES encryption. |
+| Images | gd, with PNG and JPEG |
+| Languages | intl, with ICU's data for English and Japanese |
+| Cryptography | openssl, sodium |
+| XML | dom, simplexml, xml, xmlreader, xmlwriter |
+| Databases | mysqli, PDO with `pdo_mysql`, `pdo_pgsql` and `pdo_sqlite`, pgsql, redis with `session.save_handler=redis`, sqlite3 |
+| Network | curl, with the same OpenSSL and CA bundle |
+| System | pcntl, posix, session |
 
-| Way to set the directory | Example |
-| --- | --- |
-| Flag, before the subcommand | `gophper --extension-dir DIR serve` |
-| Environment | `GOPHPER_EXTENSION_DIR=DIR` |
-| Go | `EngineConfig.ExtensionDir` |
-
-`extension=<name>` in php.ini, `-d extension=<name>`, and `dl("<name>.so")` all work.
-Your own extensions go in the same directory.
-
-> [!IMPORTANT]
-> An extension must be a wasm side module, built with gophper-wasm's `scripts/build-ext.sh`.
-> A native `.so` does not load.
-> Build it against the same php-src version and configuration as gophper's PHP.
-
-These come with gophper:
-
-| Extension | What it adds |
-| --- | --- |
-| `gd` | Images, with PNG and JPEG |
-| `intl` | ICU, with English and Japanese. `extension install intl` also writes ICU's data, 13 MB, beside it. |
-| `bz2` | bzip2 |
-| `gmp` | GMP, under the LGPL. See [License](#license). |
-| `redis` | phpredis, with `session.save_handler=redis` |
-| `sodium` | libsodium |
-| `zip` | `ZipArchive`, with AES encryption |
-| `dl_test` | php-src's extension for testing `dl()` |
+> [!NOTE]
+> There is no gmp. GMP is under the LGPL, and every program that uses gophper would have to comply with it.
+> bcmath has big numbers too.
 
 ### What works
 
@@ -447,17 +393,16 @@ These come with gophper:
 | `posix_*`, users and groups | Works. They are the host's: the uid gophper runs as, and its user database. |
 | `flock`, `chmod`, `chown`, `fileperms`, `fileowner`, `is_executable` | Works, on the host file. WASI itself has no permissions or locks. |
 | `dns_get_record`, `checkdnsrr`, `getmxrr` | Works. The host queries the name servers in `/etc/resolv.conf`. |
-| Other built-in extensions | bcmath, calendar, ctype, exif, fileinfo, filter, iconv, mbstring, Phar, posix, session, tokenizer |
-| Loading extensions at runtime | Works. See [Extensions](#extensions). |
-| `curl`, `pgsql` | Built in. curl uses the same OpenSSL and CA bundle. |
-| `bz2`, `gd`, `gmp`, `intl`, `redis`, `sodium`, `zip` | Load at runtime. See [Extensions](#extensions). |
+| The other [extensions](#extensions) | Work |
+| Loading other extensions, `dl()` | Fails |
+| Endless recursion | Ends with PHP's error `Maximum call stack size ... reached`. Freeing an array or an object nested over about 100,000 levels deep ends the run with an error. |
 
 > [!NOTE]
 > A script blocked reading a socket is not stopped by `max_execution_time`.
 > Native PHP on Linux behaves the same, since it counts CPU time.
 
 > [!NOTE]
-> Go cannot preempt WebAssembly. PHP gives the Go scheduler a turn every so many VM instructions.
+> Go cannot preempt the translated code. PHP gives the Go scheduler a turn every so many VM instructions.
 > A long loop inside one C function, such as a huge `preg_match`, holds its thread until it returns.
 
 ### Windows
@@ -482,24 +427,25 @@ On an Apple Silicon Mac:
 
 | Benchmark | Native PHP 8.5 (`php -n`) | gophper |
 | --- | --- | --- |
-| `testdata/bench.php` | 197 ms | 656 ms |
+| `testdata/bench.php` | 185 ms | 417 ms |
 
-gophper is about 3.3 times slower. There is no JIT.
+gophper is about 2.3 times slower. There is no JIT.
+`gophper php -r 'echo 1;'` takes 17 ms.
 
 A small JSON page with `gophper serve`, measured with `ab`:
 
 | Mode | One request at a time | 8 at once, 4 instances |
 | --- | --- | --- |
-| Workers (the default) | 0.6 ms | 8,700 requests per second |
-| A fresh instance per request (`--no-workers`) | 12 ms | 290 requests per second |
+| Workers (the default) | 0.2 ms | 8,700 requests per second |
+| A fresh instance per request (`--no-workers`) | 7 ms | 460 requests per second |
 
 Laravel 13's welcome page with `gophper serve`, one request at a time:
 
 | Mode | Time per request |
 | --- | --- |
-| Workers, with opcache's shared memory and file cache (the default) | 23 ms |
-| Fresh instances, with the file cache | 100 ms |
-| Fresh instances, without opcache | 160 ms |
+| Workers, with opcache's shared memory and file cache (the default) | 24 ms |
+| Fresh instances, with the file cache | 97 ms |
+| Fresh instances, without opcache | 133 ms |
 
 ## License
 
@@ -510,9 +456,6 @@ Each keeps its own license. `gophper licenses` prints them all, with the license
 
 > [!IMPORTANT]
 > To distribute a gophper binary, pass on what `gophper licenses` prints.
-
-> [!NOTE]
-> `gmp.so` links GMP under the LGPL. gophper-wasm's README says what that asks of a distributor.
 
 The mascot shows a Go gopher riding an elephant in the style of PHP's ElePHPant.
 The Go gopher was designed by Renée French, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

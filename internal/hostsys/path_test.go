@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/mpyw/gophper/internal/wasi"
-	"github.com/tetratelabs/wazero/api"
 )
 
 // newSystemPaths returns the path host functions for an instance that sees
@@ -33,7 +32,7 @@ func newSystemPaths(readOnly string) systemPathExports {
 }
 
 // putSystemPath writes path into memory and returns its pointer and length.
-func putSystemPath(m api.Module, path string) (uint32, uint32) {
+func putSystemPath(m wasi.Module, path string) (uint32, uint32) {
 	m.Memory().WriteString(16, path)
 	return 16, uint32(len(path))
 }

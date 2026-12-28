@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"github.com/mpyw/gophper"
-	"github.com/tetratelabs/wazero"
 )
 
 //go:embed index.php
@@ -72,7 +71,7 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		},
 		Stdout:    &stdout,
 		Stderr:    os.Stderr,
-		FS:        wazero.NewFSConfig().WithFSMount(scripts, "/app"),
+		FS:        gophper.NewFSConfig().WithFSMount(scripts, "/app"),
 		Functions: functions,
 	})
 	if err != nil || code != 0 {
@@ -121,15 +120,11 @@ func main() {
 }
 
 func run(ctx context.Context, listen string) (err error) {
-	engine, err := gophper.NewEngine(ctx, gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(ctx, gophper.EngineConfig{})
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, engine.Close(context.Background())) }()
-	// Compile php-cgi.wasm now, so the first request does not wait for it.
-	if err := engine.Compile(ctx); err != nil {
-		return err
-	}
 	return serve(ctx, listen, handler{engine: engine})
 }
 

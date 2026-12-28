@@ -7,12 +7,11 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
+	"github.com/mpyw/gophper/internal/wasi"
 	"io"
 	"net"
 	"strings"
 	"time"
-
-	"github.com/tetratelabs/wazero/api"
 )
 
 // res_search(3) results, as h_errno values. Keep in sync with gophper-wasm (ABI.md).
@@ -32,7 +31,7 @@ const dnsTimeout = 5 * time.Second
 //
 // Go's resolver offers no raw queries, so the packet is built here and
 // sent to the host's nameservers.
-func (x dnsExports) query(ctx context.Context, m api.Module, namePtr, nameLen uint32, class, typ int32, outPtr, outCap uint32) int32 {
+func (x dnsExports) query(ctx context.Context, m wasi.Module, namePtr, nameLen uint32, class, typ int32, outPtr, outCap uint32) int32 {
 	b, _ := m.Memory().Read(namePtr, nameLen)
 	q, id, err := dnsBuildQuery(string(b), uint16(class), uint16(typ))
 	if err != nil {

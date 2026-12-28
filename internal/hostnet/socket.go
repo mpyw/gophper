@@ -11,8 +11,6 @@ import (
 
 	"github.com/mpyw/gophper/internal/hostpath"
 	"github.com/mpyw/gophper/internal/wasi"
-	"github.com/tetratelabs/wazero"
-	"github.com/tetratelabs/wazero/api"
 )
 
 // Sockets for PHP. gophper-wasm's compat/gophper_net.c routes every socket call on the
@@ -54,7 +52,7 @@ const socketMaxBuffered = 1 << 20
 
 // ExportSockets adds the socket host functions to b, the "gophper" host
 // module. from returns the sockets of the instance a call comes from.
-func ExportSockets(b wazero.HostModuleBuilder, from func(context.Context) *Sockets) {
+func ExportSockets(b wasi.Exports, from func(context.Context) *Sockets) {
 	x := socketExports{from: from}
 	fns := map[string]any{
 		"sock_open":      x.open,
@@ -75,7 +73,7 @@ func ExportSockets(b wazero.HostModuleBuilder, from func(context.Context) *Socke
 		"sock_pair":      x.pair,
 	}
 	for name, fn := range fns {
-		b.NewFunctionBuilder().WithFunc(fn).Export(name)
+		b[name] = fn
 	}
 }
 
@@ -475,7 +473,7 @@ type socketExports struct {
 	from func(context.Context) *Sockets
 }
 
-func socketString(m api.Module, ptr, n uint32) string {
+func socketString(m wasi.Module, ptr, n uint32) string {
 	b, _ := m.Memory().Read(ptr, n)
 	return string(b)
 }
@@ -507,7 +505,7 @@ func (x socketExports) close(ctx context.Context, fd int32) int32 {
 	return 0
 }
 
-func (x socketExports) connect(ctx context.Context, m api.Module, fd int32, addrPtr, addrLen uint32, nonblock int32) int32 {
+func (x socketExports) connect(ctx context.Context, m wasi.Module, fd int32, addrPtr, addrLen uint32, nonblock int32) int32 {
 	t := x.from(ctx)
 	addr := socketString(m, addrPtr, addrLen)
 	t.mu.Lock()
@@ -587,7 +585,7 @@ func (x socketExports) connect(ctx context.Context, m api.Module, fd int32, addr
 	return 0
 }
 
-func (x socketExports) bind(ctx context.Context, m api.Module, fd int32, addrPtr, addrLen uint32) int32 {
+func (x socketExports) bind(ctx context.Context, m wasi.Module, fd int32, addrPtr, addrLen uint32) int32 {
 	t := x.from(ctx)
 	addr := socketString(m, addrPtr, addrLen)
 	t.mu.Lock()
@@ -683,7 +681,7 @@ func (x socketExports) accept(ctx context.Context, fd, newFD, nonblock int32) in
 	return 0
 }
 
-func (x socketExports) recv(ctx context.Context, m api.Module, fd int32, bufPtr uint32, n int32, flags int32, fromPtr, fromCap, fromLenPtr uint32) int32 {
+func (x socketExports) recv(ctx context.Context, m wasi.Module, fd int32, bufPtr uint32, n int32, flags int32, fromPtr, fromCap, fromLenPtr uint32) int32 {
 	t := x.from(ctx)
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -754,7 +752,7 @@ func (x socketExports) recv(ctx context.Context, m api.Module, fd int32, bufPtr 
 	return -errnoFrom(e.recvErr)
 }
 
-func socketWriteText(m api.Module, text string, ptr, capacity, lenPtr uint32) {
+func socketWriteText(m wasi.Module, text string, ptr, capacity, lenPtr uint32) {
 	if lenPtr == 0 {
 		return
 	}
@@ -765,7 +763,7 @@ func socketWriteText(m api.Module, text string, ptr, capacity, lenPtr uint32) {
 	m.Memory().WriteUint32Le(lenPtr, uint32(len(text)))
 }
 
-func (x socketExports) send(ctx context.Context, m api.Module, fd int32, bufPtr uint32, n int32, flags int32, toPtr, toLen uint32) int32 {
+func (x socketExports) send(ctx context.Context, m wasi.Module, fd int32, bufPtr uint32, n int32, flags int32, toPtr, toLen uint32) int32 {
 	t := x.from(ctx)
 	data, ok := m.Memory().Read(bufPtr, uint32(n))
 	if !ok {
@@ -907,7 +905,7 @@ func (x socketExports) shutdown(ctx context.Context, fd, how int32) int32 {
 	return 0
 }
 
-func (x socketExports) name(ctx context.Context, m api.Module, fd, peer int32, outPtr, outCap, outLenPtr uint32) int32 {
+func (x socketExports) name(ctx context.Context, m wasi.Module, fd, peer int32, outPtr, outCap, outLenPtr uint32) int32 {
 	t := x.from(ctx)
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -936,7 +934,7 @@ func (x socketExports) name(ctx context.Context, m api.Module, fd, peer int32, o
 	return 0
 }
 
-func (x socketExports) getopt(ctx context.Context, m api.Module, fd, opt int32, valuePtr uint32) int32 {
+func (x socketExports) getopt(ctx context.Context, m wasi.Module, fd, opt int32, valuePtr uint32) int32 {
 	t := x.from(ctx)
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -1025,7 +1023,7 @@ func (x socketExports) setopt(ctx context.Context, fd, opt, value int32) int32 {
 	return 0
 }
 
-func (x socketExports) poll(ctx context.Context, m api.Module, fdsPtr, eventsPtr, reventsPtr uint32, n, timeoutMs int32) int32 {
+func (x socketExports) poll(ctx context.Context, m wasi.Module, fdsPtr, eventsPtr, reventsPtr uint32, n, timeoutMs int32) int32 {
 	t := x.from(ctx)
 	mem := m.Memory()
 	fds := make([]int32, n)

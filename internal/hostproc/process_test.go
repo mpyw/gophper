@@ -15,8 +15,6 @@ import (
 	"time"
 
 	"github.com/mpyw/gophper/internal/wasi"
-	"github.com/tetratelabs/wazero"
-	"github.com/tetratelabs/wazero/api"
 )
 
 // processTestRun is a run whose interrupt and context the test controls.
@@ -30,16 +28,9 @@ func (r processTestRun) Interruption() <-chan struct{} { return r.intr }
 
 // newProcessMemory returns a module with one page of linear memory, to call
 // the host functions with as the guest would.
-func newProcessMemory(t *testing.T) api.Module {
+func newProcessMemory(t *testing.T) wasi.Module {
 	t.Helper()
-	ctx := context.Background()
-	r := wazero.NewRuntime(ctx)
-	t.Cleanup(func() { _ = r.Close(ctx) })
-	// A module that defines only a memory of one page.
-	m, err := r.Instantiate(ctx, []byte("\x00asm\x01\x00\x00\x00\x05\x03\x01\x00\x01"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	m := make(wasi.Memory, 65536)
 	return m
 }
 
@@ -59,7 +50,7 @@ type processSpawnCall struct {
 
 // spawnProcess calls proc_spawn as the guest would, and returns its errno
 // and the pid it wrote.
-func spawnProcess(t *testing.T, p *Processes, m api.Module, c processSpawnCall) (int32, int32) {
+func spawnProcess(t *testing.T, p *Processes, m wasi.Module, c processSpawnCall) (int32, int32) {
 	t.Helper()
 	mem := m.Memory()
 	next := uint32(1024)

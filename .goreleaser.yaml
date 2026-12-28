@@ -8,7 +8,7 @@ before:
     - go mod tidy
 
 builds:
-  # PHP runs on wazero, so no cgo: every platform cross-compiles.
+  # PHP is Go and assembly, so no cgo: every platform cross-compiles.
   - id: gophper
     main: ./cmd/gophper
     binary: gophper

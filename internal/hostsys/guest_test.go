@@ -2,26 +2,17 @@ package hostsys
 
 import (
 	"context"
+	"github.com/mpyw/gophper/internal/wasi"
 	"testing"
-
-	"github.com/tetratelabs/wazero"
-	"github.com/tetratelabs/wazero/api"
 )
 
 // newGuest returns a module with one page of linear memory, to call
 // the host functions with as the guest would.
 //
 //declscope:shared // user_test.go, path_test.go and lock_test.go
-func newGuest(t *testing.T) api.Module {
+func newGuest(t *testing.T) wasi.Module {
 	t.Helper()
-	ctx := context.Background()
-	r := wazero.NewRuntime(ctx)
-	t.Cleanup(func() { _ = r.Close(ctx) })
-	// A module that defines only a memory of one page.
-	m, err := r.Instantiate(ctx, []byte("\x00asm\x01\x00\x00\x00\x05\x03\x01\x00\x01"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	m := make(wasi.Memory, 65536)
 	return m
 }
 

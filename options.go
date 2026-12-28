@@ -3,8 +3,6 @@ package gophper
 import (
 	"io"
 	"os"
-
-	"github.com/tetratelabs/wazero"
 )
 
 // Options configures a single PHP run, for the CLI or the CGI SAPI.
@@ -20,8 +18,8 @@ type Options struct {
 	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
-	// FS is exposed to PHP. Nil means no file system access.
-	FS wazero.FSConfig
+	// FS is exposed to PHP. The zero value means no file system access.
+	FS FSConfig
 	// HostPath maps a path PHP sees to the host file behind it. WASI lacks
 	// permissions, owners and locks, so the host does those on that file.
 	// Child processes get files and their working directory through it too.

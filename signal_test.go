@@ -11,8 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tetratelabs/wazero"
-
 	"github.com/mpyw/gophper"
 )
 
@@ -57,7 +55,7 @@ func runSignalsEvery(t *testing.T, code string, sig os.Signal, every time.Durati
 		Args:    []string{"-r", code},
 		Stdout:  out,
 		Stderr:  out,
-		FS:      wazero.NewFSConfig(),
+		FS:      gophper.NewFSConfig(),
 		Signals: ch,
 	})
 	if err != nil {

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/mpyw/gophper/internal/wasi"
-	"github.com/tetratelabs/wazero/api"
 )
 
 // Where the harness puts things in guest memory.
@@ -38,7 +37,7 @@ var (
 // socketHarness calls the socket host functions as the guest would.
 type socketHarness struct {
 	t   *testing.T
-	m   api.Module
+	m   wasi.Module
 	run *guestRun
 	tab *Sockets
 	x   socketExports

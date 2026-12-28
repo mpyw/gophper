@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tetratelabs/wazero"
-
 	"github.com/mpyw/gophper"
 )
 
@@ -25,7 +23,7 @@ func TestFunctions(t *testing.T) {
 		`},
 		Stdout: &out,
 		Stderr: &out,
-		FS:     wazero.NewFSConfig(),
+		FS:     gophper.NewFSConfig(),
 		Functions: map[string]gophper.Function{
 			"go_add": func(_ context.Context, args []any) (any, error) {
 				a, aok := args[0].(int64)
@@ -69,7 +67,7 @@ func TestFunctionsValueTypes(t *testing.T) {
 		`},
 		Stdout: &out,
 		Stderr: &out,
-		FS:     wazero.NewFSConfig(),
+		FS:     gophper.NewFSConfig(),
 		Functions: map[string]gophper.Function{
 			"go_values": func(context.Context, []any) (any, error) {
 				n := 7

@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tetratelabs/wazero"
-
 	"github.com/mpyw/gophper"
 )
 
@@ -82,7 +80,7 @@ func TestSystemSandbox(t *testing.T) {
 		Args:   []string{"-r", code},
 		Stdout: &out,
 		Stderr: &out,
-		FS:     wazero.NewFSConfig().WithDirMount(dir, gophper.HostToGuest(dir)),
+		FS:     gophper.NewFSConfig().WithDirMount(dir, gophper.HostToGuest(dir)),
 	})
 	if err != nil {
 		t.Fatal(err)

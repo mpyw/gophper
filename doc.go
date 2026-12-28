@@ -1,6 +1,6 @@
-// Package gophper runs the PHP interpreter (php-src compiled to WebAssembly)
-// on wazero, with no cgo.
+// Package gophper runs the PHP interpreter with no cgo: php-src, compiled to
+// WebAssembly and translated to Go.
 //
-// An [Engine] compiles the PHP binaries once and runs them many times.
+// An [Engine] runs PHP many times, each in a fresh instance.
 // [FastCGIServer] serves PHP over FastCGI on top of it, like php-fpm.
 package gophper

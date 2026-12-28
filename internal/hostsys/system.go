@@ -9,23 +9,22 @@ import (
 	"sync"
 
 	"github.com/mpyw/gophper/internal/wasi"
-	"github.com/tetratelabs/wazero"
 )
 
 // ExportSystem adds the host functions to b, the "gophper" host module.
 // from returns the state of the instance a call comes from.
-func ExportSystem(b wazero.HostModuleBuilder, from func(context.Context) *System) {
-	b.NewFunctionBuilder().WithFunc(userIDs).Export("user_ids")
-	b.NewFunctionBuilder().WithFunc(userGet).Export("user_get")
-	b.NewFunctionBuilder().WithFunc(userHostName).Export("host_name")
+func ExportSystem(b wasi.Exports, from func(context.Context) *System) {
+	b["user_ids"] = userIDs
+	b["user_get"] = userGet
+	b["host_name"] = userHostName
 	x := systemLockExports{from: from}
-	b.NewFunctionBuilder().WithFunc(x.lock).Export("file_lock")
-	b.NewFunctionBuilder().WithFunc(x.unlock).Export("file_unlock")
+	b["file_lock"] = x.lock
+	b["file_unlock"] = x.unlock
 	p := systemPathExports{from: from}
-	b.NewFunctionBuilder().WithFunc(p.stat).Export("path_stat")
-	b.NewFunctionBuilder().WithFunc(p.access).Export("path_access")
-	b.NewFunctionBuilder().WithFunc(p.chmod).Export("path_chmod")
-	b.NewFunctionBuilder().WithFunc(p.chown).Export("path_chown")
+	b["path_stat"] = p.stat
+	b["path_access"] = p.access
+	b["path_chmod"] = p.chmod
+	b["path_chown"] = p.chown
 }
 
 // SystemHostPath maps a path inside PHP to the host file behind it, and

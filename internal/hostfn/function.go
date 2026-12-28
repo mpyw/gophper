@@ -6,11 +6,9 @@ package hostfn
 import (
 	"context"
 	"errors"
+	"github.com/mpyw/gophper/internal/wasi"
 	"slices"
 	"strings"
-
-	"github.com/tetratelabs/wazero"
-	"github.com/tetratelabs/wazero/api"
 )
 
 // Function is a PHP function written in Go. See gophper.Function.
@@ -39,11 +37,11 @@ func NewFunctions(ctx context.Context, fns map[string]Function) *Functions {
 }
 
 // ExportFunctions adds the host functions to b, the "gophper" host module.
-func ExportFunctions(b wazero.HostModuleBuilder, from func(context.Context) *Functions) {
+func ExportFunctions(b wasi.Exports, from func(context.Context) *Functions) {
 	x := functionExports{from: from}
-	b.NewFunctionBuilder().WithFunc(x.names).Export("fn_names")
-	b.NewFunctionBuilder().WithFunc(x.call).Export("fn_call")
-	b.NewFunctionBuilder().WithFunc(x.take).Export("fn_take")
+	b["fn_names"] = x.names
+	b["fn_call"] = x.call
+	b["fn_take"] = x.take
 }
 
 type functionExports struct {
@@ -52,7 +50,7 @@ type functionExports struct {
 
 // names writes the function names, each ending with a NUL, and returns
 // the length. More than capacity asks for a retry with that room.
-func (x functionExports) names(ctx context.Context, m api.Module, out uint32, capacity int32) int32 {
+func (x functionExports) names(ctx context.Context, m wasi.Module, out uint32, capacity int32) int32 {
 	f := x.from(ctx)
 	var b []byte
 	for _, n := range f.names {
@@ -67,7 +65,7 @@ func (x functionExports) names(ctx context.Context, m api.Module, out uint32, ca
 // call runs a function with encoded arguments. It returns the length of
 // the encoded result, or for an error, minus one minus the length of its
 // message. fn_take then copies either.
-func (x functionExports) call(ctx context.Context, m api.Module, namePtr, nameLen, argsPtr, argsLen uint32) int32 {
+func (x functionExports) call(ctx context.Context, m wasi.Module, namePtr, nameLen, argsPtr, argsLen uint32) int32 {
 	f := x.from(ctx)
 	name, _ := m.Memory().Read(namePtr, nameLen)
 	raw, _ := m.Memory().Read(argsPtr, argsLen)
@@ -98,7 +96,7 @@ func (x functionExports) call(ctx context.Context, m api.Module, namePtr, nameLe
 }
 
 // take copies the pending result or message, and forgets it.
-func (x functionExports) take(ctx context.Context, m api.Module, out uint32, capacity int32) int32 {
+func (x functionExports) take(ctx context.Context, m wasi.Module, out uint32, capacity int32) int32 {
 	f := x.from(ctx)
 	n := max(min(len(f.pending), int(capacity)), 0)
 	m.Memory().Write(out, f.pending[:n])

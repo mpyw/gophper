@@ -1,6 +1,6 @@
 ---
 name: performance
-description: Measure gophper's speed, or change a number in README's Performance section. Use before claiming something is faster or slower, after a wazero or gophper-wasm upgrade, or when changing workers, opcache or the pool.
+description: Measure gophper's speed, or change a number in README's Performance section. Use before claiming something is faster or slower, after a gophper-wasm upgrade, or when changing workers, opcache or the pool.
 ---
 
 # Measure performance
@@ -15,7 +15,7 @@ README's numbers are measured, never estimated. Run each again after a change th
 
 ## Rules
 
-- Warm up first. The first requests compile scripts into opcache, and the first instance compiles the wasm.
+- Warm up first. The first requests compile scripts into opcache.
 - Give `--opcache-dir` a fresh directory to measure a cold file cache.
 - Measure one request at a time (`-c 1`) for latency, and several for throughput.
 - Watch memory too. Each worker has its own opcache shared memory: 4 workers with 128 MB each reached 1.96 GB RSS.

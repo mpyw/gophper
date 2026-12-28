@@ -10,7 +10,6 @@ import (
 	"syscall"
 
 	"github.com/mpyw/gophper/internal/wasi"
-	"github.com/tetratelabs/wazero/api"
 )
 
 // access(2) modes, as wasi-libc's <unistd.h> numbers them.
@@ -25,14 +24,14 @@ type systemPathExports struct {
 	from func(context.Context) *System
 }
 
-func (x systemPathExports) resolve(ctx context.Context, m api.Module, ptr, n uint32) (string, bool, bool) {
+func (x systemPathExports) resolve(ctx context.Context, m wasi.Module, ptr, n uint32) (string, bool, bool) {
 	b, _ := m.Memory().Read(ptr, n)
 	return x.from(ctx).hostPath(string(b))
 }
 
 // stat writes the host file's mode bits, uid and gid, each a u32. Only
 // these: WASI reports the rest itself.
-func (x systemPathExports) stat(ctx context.Context, m api.Module, pathPtr, pathLen uint32, follow int32, out uint32) int32 {
+func (x systemPathExports) stat(ctx context.Context, m wasi.Module, pathPtr, pathLen uint32, follow int32, out uint32) int32 {
 	host, _, ok := x.resolve(ctx, m, pathPtr, pathLen)
 	if !ok {
 		return wasi.ENOENT
@@ -56,7 +55,7 @@ func (x systemPathExports) stat(ctx context.Context, m api.Module, pathPtr, path
 }
 
 // access checks access(2) modes against the host file.
-func (x systemPathExports) access(ctx context.Context, m api.Module, pathPtr, pathLen uint32, mode int32) int32 {
+func (x systemPathExports) access(ctx context.Context, m wasi.Module, pathPtr, pathLen uint32, mode int32) int32 {
 	host, writable, ok := x.resolve(ctx, m, pathPtr, pathLen)
 	switch {
 	case !ok:
@@ -67,7 +66,7 @@ func (x systemPathExports) access(ctx context.Context, m api.Module, pathPtr, pa
 	return systemErrno(systemAccess(host, mode))
 }
 
-func (x systemPathExports) chmod(ctx context.Context, m api.Module, pathPtr, pathLen uint32, mode int32) int32 {
+func (x systemPathExports) chmod(ctx context.Context, m wasi.Module, pathPtr, pathLen uint32, mode int32) int32 {
 	host, writable, ok := x.resolve(ctx, m, pathPtr, pathLen)
 	switch {
 	case !ok:
@@ -89,7 +88,7 @@ func (x systemPathExports) chmod(ctx context.Context, m api.Module, pathPtr, pat
 }
 
 // chown changes the owner. -1 keeps the uid or the gid, as chown(2) does.
-func (x systemPathExports) chown(ctx context.Context, m api.Module, pathPtr, pathLen uint32, uid, gid, follow int32) int32 {
+func (x systemPathExports) chown(ctx context.Context, m wasi.Module, pathPtr, pathLen uint32, uid, gid, follow int32) int32 {
 	host, writable, ok := x.resolve(ctx, m, pathPtr, pathLen)
 	switch {
 	case !ok:

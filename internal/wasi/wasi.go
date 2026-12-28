@@ -2,7 +2,10 @@
 // guest: WASI's errno values, and the PHP instance a host function serves.
 package wasi
 
-import "context"
+import (
+	"context"
+	"encoding/binary"
+)
 
 // WASI errno values, as wasi-libc numbers them (__errno_values.h). A host
 // function returns them, and the guest sets errno from them.
@@ -49,3 +52,65 @@ type Run interface {
 	// would make it.
 	Interruption() <-chan struct{}
 }
+
+// Module is the guest a host function serves.
+type Module interface {
+	Memory() Memory
+}
+
+// Memory is the guest's linear memory during one host call. Every method
+// checks its range, and reports false for one outside the memory.
+type Memory []byte
+
+// Memory implements Module, so that a test can pass a Memory as the guest.
+func (m Memory) Memory() Memory { return m }
+
+func (m Memory) in(ptr uint32, n uint64) bool { return uint64(ptr)+n <= uint64(len(m)) }
+
+// Read returns n bytes at ptr. They are the guest's own, not a copy.
+func (m Memory) Read(ptr, n uint32) ([]byte, bool) {
+	if !m.in(ptr, uint64(n)) {
+		return nil, false
+	}
+	end := uint64(ptr) + uint64(n)
+	return m[ptr:end:end], true
+}
+
+// Write copies b to ptr.
+func (m Memory) Write(ptr uint32, b []byte) bool {
+	if !m.in(ptr, uint64(len(b))) {
+		return false
+	}
+	copy(m[ptr:], b)
+	return true
+}
+
+// WriteString copies s to ptr.
+func (m Memory) WriteString(ptr uint32, s string) bool {
+	if !m.in(ptr, uint64(len(s))) {
+		return false
+	}
+	copy(m[ptr:], s)
+	return true
+}
+
+// ReadUint32Le reads the u32 at ptr.
+func (m Memory) ReadUint32Le(ptr uint32) (uint32, bool) {
+	if !m.in(ptr, 4) {
+		return 0, false
+	}
+	return binary.LittleEndian.Uint32(m[ptr:]), true
+}
+
+// WriteUint32Le writes the u32 at ptr.
+func (m Memory) WriteUint32Le(ptr, v uint32) bool {
+	if !m.in(ptr, 4) {
+		return false
+	}
+	binary.LittleEndian.PutUint32(m[ptr:], v)
+	return true
+}
+
+// Exports holds host functions by the name gophper-wasm imports them by.
+// Each takes the context of its instance first.
+type Exports map[string]any

@@ -27,8 +27,6 @@ import (
 	"testing"
 	"time"
 
-	phpext "github.com/mpyw/gophper-wasm/ext"
-
 	"github.com/mpyw/gophper"
 	"github.com/mpyw/gophper/internal/fcgi"
 )
@@ -47,8 +45,7 @@ import (
 var (
 	// cliBinary is the gophper built for these tests.
 	cliBinary string
-	// cliCacheDir is shared by every run, so that the PHP binaries are
-	// compiled once.
+	// cliCacheDir is shared by every run.
 	cliCacheDir string
 	// cliCoverDir is the absolute GOCOVERDIR, or "" when coverage is off.
 	cliCoverDir string
@@ -70,11 +67,6 @@ func cliMain(m *testing.M) int {
 		cliBinary += ".exe"
 	}
 	cliCacheDir = filepath.Join(dir, "cache")
-	// CI keeps the cache between runs: compiling the PHP binaries from an
-	// empty one takes 12 s on a fast machine, and far longer on a runner.
-	if d := os.Getenv("GOPHPER_TEST_CACHE_DIR"); d != "" {
-		cliCacheDir = d
-	}
 
 	args := []string{"build", "-o", cliBinary}
 	if d := os.Getenv("GOPHPER_TEST_COVERDIR"); d != "" {
@@ -231,7 +223,7 @@ func TestCLIHelp(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	for _, sub := range []string{"php", "serve", "fcgi", "extension", "licenses"} {
+	for _, sub := range []string{"php", "serve", "fcgi", "licenses"} {
 		if !strings.Contains(out, sub) {
 			t.Errorf("--help does not list %s:\n%s", sub, out)
 		}
@@ -298,23 +290,18 @@ func TestCLIPHPName(t *testing.T) {
 
 // TestCLIPHPBinary starts PHP again through PHP_BINARY, as Composer does.
 // TestCLIPHPBinary starts PHP again through PHP_BINARY, on every OS. It has
-// no shell, as Composer starts it, and the global options must come along:
-// without them, the child would not find the extension. With --no-cache,
+// no shell, as Composer starts it. With --no-cache,
 // PHP_BINARY goes in the temporary directory instead of the cache.
 func TestCLIPHPBinary(t *testing.T) {
-	ext := t.TempDir()
-	if _, errOut, code := cliRun(t, t.TempDir(), "", "--extension-dir", ext, "extension", "install", "dl_test"); code != 0 {
-		t.Fatalf("install: exit %d: %s", code, errOut)
-	}
 	for _, noCache := range []bool{false, true} {
 		t.Run(fmt.Sprintf("no cache %v", noCache), func(t *testing.T) {
-			args := []string{"--extension-dir", ext}
+			var args []string
 			tmp := t.TempDir()
 			if noCache {
 				args = append(args, "--no-cache")
 			}
 			cmd := cliCommand(t, t.TempDir(), append(args, "php", "-r", `
-				$p = proc_open([PHP_BINARY, "-d", "extension=dl_test", "-r", 'echo 6 * 7, " ", extension_loaded("dl_test") ? "loaded" : "missing";'], [1 => ["pipe", "w"]], $pipes);
+				$p = proc_open([PHP_BINARY, "-r", 'echo 6 * 7, " ", extension_loaded("intl") ? "loaded" : "missing";'], [1 => ["pipe", "w"]], $pipes);
 				echo stream_get_contents($pipes[1]), "|", PHP_BINARY;
 				exit(proc_close($p));`)...)
 			// Without the cache: TMPDIR on Unix, and the user's local
@@ -374,10 +361,6 @@ func TestCLIAsPHPWithOptions(t *testing.T) {
 	if err := os.WriteFile(php, b, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	ext := t.TempDir()
-	if _, errOut, code := cliRun(t, t.TempDir(), "", "--extension-dir", ext, "extension", "install", "dl_test"); code != 0 {
-		t.Fatalf("install: exit %d: %s", code, errOut)
-	}
 	// With no gophper.args, the options come from the environment only.
 	bare := exec.Command(php, "-r", `echo "bare";`)
 	bare.Env = append(bare.Environ(), "GOPHPER_CACHE_DIR="+cliCacheDir)
@@ -388,8 +371,8 @@ func TestCLIAsPHPWithOptions(t *testing.T) {
 		t.Errorf("without gophper.args: %v: %q", err, out)
 	}
 	// CRLF and a blank line, as an editor on Windows may leave them.
-	cliWrite(t, filepath.Join(dir, "gophper.args"), "--cache-dir\r\n"+cliCacheDir+"\r\n\r\n--extension-dir\r\n"+ext+"\r\n")
-	cmd := exec.Command(php, "-d", "extension=dl_test", "-r", `echo extension_loaded("dl_test") ? "loaded" : "missing";`)
+	cliWrite(t, filepath.Join(dir, "gophper.args"), "--cache-dir\r\n"+cliCacheDir+"\r\n\r\n")
+	cmd := exec.Command(php, "-r", `echo extension_loaded("intl") ? "loaded" : "missing";`)
 	cmd.Env = cmd.Environ()
 	if cliCoverDir != "" {
 		cmd.Env = append(cmd.Env, "GOCOVERDIR="+cliCoverDir)
@@ -400,48 +383,12 @@ func TestCLIAsPHPWithOptions(t *testing.T) {
 	}
 }
 
-func TestCLIExtensions(t *testing.T) {
-	dir := t.TempDir()
-	out, _, code := cliRun(t, dir, "", "extension", "list")
-	if code != 0 || !strings.Contains(out, "dl_test") || !strings.Contains(out, "intl") {
-		t.Fatalf("exit %d: %s", code, out)
-	}
-
-	_, errOut, code := cliRun(t, dir, "", "extension", "install", "dl_test")
-	if code != 1 || !strings.Contains(errOut, "--extension-dir") {
-		t.Errorf("without --extension-dir: exit %d, %s", code, errOut)
-	}
-	ext := filepath.Join(dir, "ext")
-	_, errOut, code = cliRun(t, dir, "", "--extension-dir", ext, "extension", "install")
-	if code != 1 || !strings.Contains(errOut, "name an extension") {
-		t.Errorf("without a name: exit %d, %s", code, errOut)
-	}
-	_, errOut, code = cliRun(t, dir, "", "--extension-dir", ext, "extension", "install", "nonexistent")
-	if code != 1 {
-		t.Errorf("an unknown extension: exit %d, %s", code, errOut)
-	}
-
-	out, errOut, code = cliRun(t, dir, "", "--extension-dir", ext, "extension", "install", "dl_test", "intl")
-	if code != 0 {
-		t.Fatalf("install: exit %d, %s", code, errOut)
-	}
-	for _, f := range []string{"dl_test.so", "intl.so"} {
-		if _, err := os.Stat(filepath.Join(ext, f)); err != nil {
-			t.Errorf("%s: %v (%s)", f, err, out)
-		}
-	}
-	out, errOut, code = cliRun(t, dir, "", "--extension-dir", ext, "php", "-d", "extension=dl_test", "-r", `echo dl_test_test2("ext");`)
-	if code != 0 || out != `Hello ext` {
-		t.Errorf("loading it: exit %d, %q %s", code, out, errOut)
-	}
-}
-
 func TestCLILicenses(t *testing.T) {
 	out, _, code := cliRun(t, t.TempDir(), "", "licenses")
 	if code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	for _, want := range []string{"MIT License", "---- php ----", "---- Go (the standard library and runtime): LICENSE ----", "github.com/tetratelabs/wazero"} {
+	for _, want := range []string{"MIT License", "---- php ----", "---- Go (the standard library and runtime): LICENSE ----"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q", want)
 		}
@@ -739,21 +686,15 @@ func TestCLIServeBusy(t *testing.T) {
 	}
 }
 
-// TestCLIEngineErrors fails to start the engine, with a cache directory
-// that is a file.
-func TestCLIEngineErrors(t *testing.T) {
+// TestCLICacheDirIsFile still runs PHP when the cache directory is a file.
+// Only PHP_BINARY, whose script goes there, is empty.
+func TestCLICacheDirIsFile(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "file")
 	cliWrite(t, file, "")
-	for _, args := range [][]string{
-		{"php", "-r", "echo 1;"},
-		{"serve", "-l", "127.0.0.1:0"},
-		{"fcgi", "--listen", "127.0.0.1:0"},
-	} {
-		_, errOut, code := cliRun(t, dir, "", append([]string{"--cache-dir", file}, args...)...)
-		if code != 1 || !strings.Contains(errOut, "cache") {
-			t.Errorf("%s: exit %d: %s", args[0], code, errOut)
-		}
+	out, errOut, code := cliRun(t, dir, "", "--cache-dir", file, "php", "-r", "var_dump(PHP_BINARY);")
+	if code != 0 || out != "string(0) \"\"\n" || !strings.Contains(errOut, "PHP_BINARY") {
+		t.Errorf("exit %d: %q %s", code, out, errOut)
 	}
 }
 
@@ -775,58 +716,5 @@ func TestCLIFastCGIAbstractSocket(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(dir, "@gophper-test")); err != nil || string(b) != "kept" {
 		t.Errorf("the file: %q, %v", b, err)
-	}
-}
-
-// TestCLIPHPBrokenBinary fails a run whose php.wasm is not wasm, as a
-// cache directory with a damaged binary in it gives.
-func TestCLIPHPBrokenBinary(t *testing.T) {
-	engine, err := gophper.NewEngine(context.Background(), gophper.EngineConfig{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// BuildID is the digests of php.wasm and php-cgi.wasm, of one length.
-	id := engine.BuildID()
-	if err := engine.Close(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	cache := t.TempDir()
-	cliWrite(t, filepath.Join(cache, "wasm", id[:len(id)/2]+".wasm"), "damaged")
-	// The last --cache-dir wins over cliCommand's shared one.
-	_, errOut, code := cliRun(t, t.TempDir(), "", "--cache-dir", cache, "php", "-r", "echo 1;")
-	if code != 1 || !strings.Contains(errOut, "php.wasm: not a wasm module") {
-		t.Errorf("exit %d: %s", code, errOut)
-	}
-}
-
-// TestCLIExtensionInstallErrors cannot write where it was told to.
-func TestCLIExtensionInstallErrors(t *testing.T) {
-	dir := t.TempDir()
-	file := filepath.Join(dir, "file")
-	cliWrite(t, file, "")
-	// A directory where gd.so would go, or intl's data file beside intl.so.
-	blocked := filepath.Join(dir, "blocked")
-	if err := os.MkdirAll(filepath.Join(blocked, "gd.so"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	data := phpext.Files("intl")
-	if len(data) == 0 {
-		t.Fatal("intl has no data file")
-	}
-	intl := filepath.Join(dir, "intl")
-	if err := os.MkdirAll(filepath.Join(intl, data[0]), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for _, tt := range []struct {
-		dir, ext string
-	}{
-		{file, "gd"},
-		{blocked, "gd"},
-		{intl, "intl"},
-	} {
-		_, errOut, code := cliRun(t, dir, "", "--extension-dir", tt.dir, "extension", "install", tt.ext)
-		if code != 1 || errOut == "" {
-			t.Errorf("%s into %s: exit %d: %s", tt.ext, tt.dir, code, errOut)
-		}
 	}
 }

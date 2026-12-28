@@ -9,8 +9,7 @@
 // timer writes the same flags into linear memory.
 //
 // The timer writes from its own goroutine, while the module may be growing
-// its memory. So VM allocates the linear memory itself, and both go through
-// one mutex.
+// its memory. So it writes through Memory, which keeps the two apart.
 //
 // A script blocked inside an internal function, other than sleep and
 // sockets, stops only when that function returns.
@@ -23,25 +22,29 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tetratelabs/wazero"
-	"github.com/tetratelabs/wazero/api"
-	"github.com/tetratelabs/wazero/experimental"
+	"github.com/mpyw/gophper/internal/wasi"
 )
 
-// VM is one instance's machine. It implements wasi.Run, and
-// experimental.MemoryAllocator for the module it runs.
+// Memory is a linear memory that a goroutine other than the guest's can
+// use while the guest runs. Access keeps the memory from growing or moving
+// until f returns.
+type Memory interface {
+	Access(f func(wasi.Memory))
+}
+
+// VM is one instance's machine. It implements wasi.Run.
 type VM struct {
 	ctx    context.Context
 	cancel context.CancelFunc
-	memory memory
 
 	// Pending reports whether a signal waits for the guest. Nanosleep
 	// returns at once then. Nil means none ever does.
 	Pending func() bool
-	// MemoryLimit caps the linear memory, in bytes, below the module's own
-	// maximum. Zero means that maximum only. Set it before Allocate.
-	MemoryLimit uint64
 
+	// memory is nil before Attach and after Stop: the end of the run
+	// releases it, and a late timer must not touch it then.
+	memoryMu sync.Mutex
+	memory   Memory
 	// Addresses of EG(vm_interrupt), EG(timed_out) and EG(hard_timeout).
 	vmInterrupt, timedOut, hardTimeout uint32
 
@@ -60,56 +63,60 @@ func NewVM(ctx context.Context, cancel context.CancelFunc) *VM {
 
 // ExportVM adds set_timeout and yield to b. from returns the VM a call
 // comes from, or nil.
-func ExportVM(b wazero.HostModuleBuilder, from func(context.Context) *VM) {
-	// Go never preempts wazero's machine code, so a loop that calls nothing
-	// else would hold off the stop-the-world GC, and every other goroutine
-	// with it. The guest calls yield every so often (gophper-wasm's
+func ExportVM(b wasi.Exports, from func(context.Context) *VM) {
+	// Go never preempts the translated code, which is assembly, so a loop
+	// that calls nothing else would hold off the stop-the-world GC, and
+	// every other goroutine with it. The guest calls yield every so often (gophper-wasm's
 	// patches/0014), so that the scheduler can stop this goroutine.
-	b.NewFunctionBuilder().WithFunc(func(context.Context) { runtime.Gosched() }).Export("yield")
-	b.NewFunctionBuilder().WithFunc(func(ctx context.Context, seconds int32) {
+	b["yield"] = func(context.Context) { runtime.Gosched() }
+	b["set_timeout"] = func(ctx context.Context, seconds int32) {
 		if v := from(ctx); v != nil {
 			v.SetTimeout(seconds)
 		}
-	}).Export("set_timeout")
+	}
 }
 
-// Allocate implements experimental.MemoryAllocator.
-func (v *VM) Allocate(capacity, max uint64) experimental.LinearMemory {
-	if v.MemoryLimit > 0 {
-		// A memory.grow past it fails, so PHP's allocator reports "Out of
-		// memory" and the script ends, as it would at the module's maximum.
-		max = min(max, v.MemoryLimit)
-		capacity = min(capacity, max)
-	}
-	v.memory.buf = make([]byte, 0, capacity)
-	v.memory.max = max
-	return &v.memory
-}
-
-// Locate finds the interrupt flags in m. gophper-wasm's ABI.md describes
-// the exports.
-func (v *VM) Locate(m api.Module) error {
-	addr := func(name string) (uint32, error) {
-		g := m.ExportedGlobal(name)
-		if g == nil {
-			return 0, fmt.Errorf("php.wasm does not export %s", name)
-		}
-		// The global holds the address of a pointer, which points to the value.
-		p, ok := m.Memory().ReadUint32Le(uint32(g.Get()))
-		if !ok {
-			return 0, fmt.Errorf("%s points outside memory", name)
-		}
-		return p, nil
-	}
+// Attach gives the VM the module's memory, and the addresses of the pointers
+// to the interrupt flags. gophper-wasm's ABI.md describes them.
+func (v *VM) Attach(m Memory, vmInterrupt, timedOut, hardTimeout uint32) error {
 	var err error
-	if v.vmInterrupt, err = addr("gophper_vm_interrupt"); err != nil {
+	m.Access(func(mem wasi.Memory) {
+		for _, p := range []struct {
+			name string
+			at   uint32
+			flag *uint32
+		}{
+			{"gophper_vm_interrupt", vmInterrupt, &v.vmInterrupt},
+			{"gophper_timed_out", timedOut, &v.timedOut},
+			{"gophper_hard_timeout", hardTimeout, &v.hardTimeout},
+		} {
+			var ok bool
+			if *p.flag, ok = mem.ReadUint32Le(p.at); !ok {
+				err = fmt.Errorf("%s points outside memory", p.name)
+				return
+			}
+		}
+	})
+	if err != nil {
 		return err
 	}
-	if v.timedOut, err = addr("gophper_timed_out"); err != nil {
-		return err
+	v.memoryMu.Lock()
+	defer v.memoryMu.Unlock()
+	v.memory = m
+	return nil
+}
+
+// access runs f on the guest's memory, unless there is none.
+func (v *VM) access(f func(wasi.Memory)) {
+	v.memoryMu.Lock()
+	defer v.memoryMu.Unlock()
+	if v.memory != nil {
+		v.memory.Access(f)
 	}
-	v.hardTimeout, err = addr("gophper_hard_timeout")
-	return err
+}
+
+func (v *VM) raise(flag uint32) {
+	v.access(func(m wasi.Memory) { m.Write(flag, []byte{1}) })
 }
 
 // Context implements wasi.Run.
@@ -138,17 +145,29 @@ func (v *VM) SetTimeout(seconds int32) {
 	}
 }
 
-// Stop cancels the timer for good, at the end of the run.
+// Stop cancels the timer for good, and lets go of the memory, at the end of
+// the run.
 func (v *VM) Stop() {
 	v.mu.Lock()
 	v.stopped = true
 	v.mu.Unlock()
 	v.SetTimeout(0)
+	v.memoryMu.Lock()
+	defer v.memoryMu.Unlock()
+	v.memory = nil
 }
 
 // fire does what zend_timeout_handler() does for a non-ZTS build.
 func (v *VM) fire() {
-	if v.memory.readByte(v.timedOut) != 0 {
+	var seen byte
+	var hard uint32
+	v.access(func(m wasi.Memory) {
+		if b, ok := m.Read(v.timedOut, 1); ok {
+			seen = b[0]
+		}
+		hard, _ = m.ReadUint32Le(v.hardTimeout)
+	})
+	if seen != 0 {
 		// The script has not reached an interrupt check since the last
 		// timeout. php-src exits with 124 here. A host cannot stop wasm code
 		// from outside, so the flags are raised once more and kept.
@@ -156,7 +175,7 @@ func (v *VM) fire() {
 		return
 	}
 	v.Interrupt()
-	if hard := v.memory.readUint32(v.hardTimeout); hard > 0 {
+	if hard > 0 {
 		v.SetTimeout(int32(hard))
 	}
 }
@@ -164,14 +183,14 @@ func (v *VM) fire() {
 // Interrupt makes the VM raise "Maximum execution time exceeded" at its
 // next check.
 func (v *VM) Interrupt() {
-	v.memory.writeByte(v.timedOut, 1)
+	v.raise(v.timedOut)
 	v.Wake()
 }
 
 // Wake makes the VM call zend_interrupt_function at its next check, and
 // cuts blocking host calls short, as a signal would.
 func (v *VM) Wake() {
-	v.memory.writeByte(v.vmInterrupt, 1)
+	v.raise(v.vmInterrupt)
 	v.mu.Lock()
 	close(v.interrupted)
 	v.interrupted = make(chan struct{})
@@ -206,7 +225,7 @@ func (v *VM) Nanosleep(ns int64) {
 	// raised here too: the check right after this call must not miss it,
 	// as a script that ends there never checks again.
 	if v.Pending != nil && v.Pending() {
-		v.memory.writeByte(v.vmInterrupt, 1)
+		v.raise(v.vmInterrupt)
 		return
 	}
 	t := time.NewTimer(time.Duration(ns))
@@ -215,68 +234,5 @@ func (v *VM) Nanosleep(ns int64) {
 	case <-t.C:
 	case <-intr:
 	case <-v.ctx.Done():
-	}
-}
-
-// memory is a linear memory that the timer goroutine can write to.
-// Reallocate runs on the module's goroutine. The flag accessors run on the
-// timer's. mu orders them, so a flag never lands in a buffer already
-// replaced.
-type memory struct {
-	mu  sync.Mutex
-	buf []byte
-	max uint64
-}
-
-// Reallocate implements experimental.LinearMemory.
-func (m *memory) Reallocate(size uint64) []byte {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if size > m.max {
-		return nil
-	}
-	if size <= uint64(cap(m.buf)) {
-		// Bytes past the old length were never handed out, so they are still zero.
-		m.buf = m.buf[:size]
-		return m.buf
-	}
-	grown := min(max(size, uint64(cap(m.buf))*2), m.max)
-	buf := make([]byte, size, grown)
-	copy(buf, m.buf)
-	m.buf = buf
-	return buf
-}
-
-// Free implements experimental.LinearMemory.
-func (m *memory) Free() {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.buf = nil
-}
-
-func (m *memory) readByte(addr uint32) byte {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if int(addr) >= len(m.buf) {
-		return 0
-	}
-	return m.buf[addr]
-}
-
-func (m *memory) readUint32(addr uint32) uint32 {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if int(addr)+4 > len(m.buf) {
-		return 0
-	}
-	b := m.buf[addr : addr+4]
-	return uint32(b[0]) | uint32(b[1])<<8 | uint32(b[2])<<16 | uint32(b[3])<<24
-}
-
-func (m *memory) writeByte(addr uint32, v byte) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if int(addr) < len(m.buf) {
-		m.buf[addr] = v
 	}
 }

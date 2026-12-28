@@ -229,16 +229,12 @@ func (w *mainBrokenWriter) Write(p []byte) (int, error) {
 // TestMainWriteErrors reports a failed write to stdout, at each point it
 // can fail, rather than printing on as if all went out.
 func TestMainWriteErrors(t *testing.T) {
-	dir := t.TempDir()
 	for _, tt := range []struct {
 		args []string
 		n    int
 	}{
 		{[]string{"licenses"}, 0},
 		{[]string{"licenses"}, 1},
-		{[]string{"extension", "list"}, 0},
-		{[]string{"--extension-dir", dir, "extension", "install", "intl"}, 0},
-		{[]string{"--extension-dir", dir, "extension", "install", "intl"}, 1},
 	} {
 		cmd := newRootCommand()
 		cmd.Writer, cmd.ErrWriter = &mainBrokenWriter{n: tt.n}, io.Discard
@@ -282,7 +278,6 @@ func TestMainUnresolvablePaths(t *testing.T) {
 	rel, want := mainUnresolvable(t)
 	for _, args := range [][]string{
 		{"--cache-dir", rel, "serve", "--mount", mount},
-		{"--no-cache", "--extension-dir", rel, "serve", "--mount", mount},
 		{"--no-cache", "serve", "--mount", rel},
 		{"--no-cache", "serve", "--mount", mount, "--root", rel},
 		{"--no-cache", "serve", "--mount", mount, "--temp-dir", rel},
@@ -299,27 +294,6 @@ func TestMainUnresolvablePaths(t *testing.T) {
 		cmd.Writer, cmd.ErrWriter = io.Discard, io.Discard
 		if err := cmd.Run(context.Background(), []string{"gophper", "--no-cache", "php", "-r", ""}); !errors.Is(err, want) {
 			t.Errorf("php: %v, want %v", err, want)
-		}
-	}
-}
-
-// TestExtensionInstallBroken: an extension, or a file beside it, that
-// cannot be read, as from a broken copy of gophper-wasm.
-func TestExtensionInstallBroken(t *testing.T) {
-	open, openFile := extensionOpen, extensionOpenFile
-	t.Cleanup(func() { extensionOpen, extensionOpenFile = open, openFile })
-	broken := errors.New("gzip: invalid header")
-	for name, set := range map[string]func(){
-		"extension": func() { extensionOpen = func(string) ([]byte, error) { return nil, broken } },
-		"its file":  func() { extensionOpenFile = func(string, string) ([]byte, error) { return nil, broken } },
-	} {
-		extensionOpen, extensionOpenFile = open, openFile
-		set()
-		cmd := newRootCommand()
-		cmd.Writer, cmd.ErrWriter = io.Discard, io.Discard
-		// intl has its ICU data beside it.
-		if err := cmd.Run(context.Background(), []string{"gophper", "--extension-dir", t.TempDir(), "extension", "install", "intl"}); !errors.Is(err, broken) {
-			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
@@ -361,7 +335,7 @@ func TestMainVersion(t *testing.T) {
 	} {
 		version = tt.set
 		got := mainVersion()
-		if !strings.Contains(got, tt.want) || !strings.Contains(got, ", gophper-wasm v") || !strings.Contains(got, ", wazero v") || !strings.HasSuffix(got, " "+runtime.GOOS+"/"+runtime.GOARCH+")") {
+		if !strings.Contains(got, tt.want) || !strings.Contains(got, ", gophper-wasm v") || !strings.HasSuffix(got, " "+runtime.GOOS+"/"+runtime.GOARCH+")") {
 			t.Errorf("%q: %q", tt.set, got)
 		}
 	}

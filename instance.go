@@ -6,7 +6,6 @@ import (
 	"context"
 	"os"
 
-	"github.com/mpyw/gophper/internal/dylink"
 	"github.com/mpyw/gophper/internal/hostfn"
 	"github.com/mpyw/gophper/internal/hostnet"
 	"github.com/mpyw/gophper/internal/hostproc"
@@ -24,13 +23,11 @@ type engineInstance struct {
 	processes *hostproc.Processes
 	system    *hostsys.System
 	functions *hostfn.Functions
-	linker    *dylink.Linker
 }
 
-func newEngineInstance(ctx context.Context, cancel context.CancelFunc, extensions *dylink.Cache, binDir string, opts Options) *engineInstance {
+func newEngineInstance(ctx context.Context, cancel context.CancelFunc, binDir string, opts Options) *engineInstance {
 	vm := hostvm.NewVM(ctx, cancel)
-	vm.MemoryLimit = uint64(opts.MemoryLimit)
-	inst := &engineInstance{vm: vm, signals: hostsig.NewSignals(vm), linker: dylink.NewLinker(extensions)}
+	inst := &engineInstance{vm: vm, signals: hostsig.NewSignals(vm)}
 	vm.Pending = inst.signals.Pending
 	hostPath := opts.HostPath
 	if hostPath == nil {

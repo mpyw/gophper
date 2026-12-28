@@ -19,9 +19,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/tetratelabs/wazero"
-	"github.com/tetratelabs/wazero/api"
-
 	"github.com/mpyw/gophper/internal/hostnet"
 	"github.com/mpyw/gophper/internal/hostpath"
 	"github.com/mpyw/gophper/internal/wasi"
@@ -47,11 +44,11 @@ const processChildFDSize = 24
 
 // ExportProcesses adds the process host functions to b, the "gophper" host module.
 // from returns the processes of the instance a call comes from.
-func ExportProcesses(b wazero.HostModuleBuilder, from func(context.Context) *Processes) {
+func ExportProcesses(b wasi.Exports, from func(context.Context) *Processes) {
 	x := processExports{from: from}
-	b.NewFunctionBuilder().WithFunc(x.spawn).Export("proc_spawn")
-	b.NewFunctionBuilder().WithFunc(x.wait).Export("proc_wait")
-	b.NewFunctionBuilder().WithFunc(x.kill).Export("proc_kill")
+	b["proc_spawn"] = x.spawn
+	b["proc_wait"] = x.wait
+	b["proc_kill"] = x.kill
 }
 
 // ProcessesHostPath maps a path inside PHP to the host file behind it, and
@@ -122,7 +119,7 @@ type processExports struct {
 	from func(context.Context) *Processes
 }
 
-func (x processExports) spawn(ctx context.Context, m api.Module,
+func (x processExports) spawn(ctx context.Context, m wasi.Module,
 	pathPtr, pathLen uint32, search int32, argvPtr, argvLen, envpPtr, envpLen, cwdPtr, cwdLen uint32,
 	fdsPtr uint32, nfds int32, pidPtr uint32,
 ) int32 {
@@ -242,7 +239,7 @@ func (p *Processes) programPath(path, guestCwd, cwd string, search bool, env []s
 // attachChildFD connects one fd of cmd as the struct gophper_child_fd at
 // base describes. done, if not nil, releases what it opened once the
 // child has started, or failed to.
-func (p *Processes) attachChildFD(cmd *exec.Cmd, mem api.Memory, base uint32) (done func(), errno int32) {
+func (p *Processes) attachChildFD(cmd *exec.Cmd, mem wasi.Memory, base uint32) (done func(), errno int32) {
 	fd := processReadI32(mem, base)
 	kind := processReadI32(mem, base+4)
 	value := processReadI32(mem, base+8)
@@ -333,7 +330,7 @@ func (p *Processes) childStdio(n int32) (r io.Reader, w io.Writer, done func(), 
 
 // wait reaps pid, or any child for -1. It returns the pid, 0 when nohang
 // is set and no child has exited, or -errno.
-func (x processExports) wait(ctx context.Context, m api.Module, pid, nohang int32, statusPtr uint32) int32 {
+func (x processExports) wait(ctx context.Context, m wasi.Module, pid, nohang int32, statusPtr uint32) int32 {
 	p := x.from(ctx)
 	intr := p.run.Interruption()
 	p.mu.Lock()
@@ -480,12 +477,12 @@ func processSplitNUL(s string) []string {
 }
 
 // processReadString reads n bytes at ptr. A range outside memory reads as "".
-func processReadString(mem api.Memory, ptr, n uint32) string {
+func processReadString(mem wasi.Memory, ptr, n uint32) string {
 	b, _ := mem.Read(ptr, n)
 	return string(b)
 }
 
-func processReadI32(mem api.Memory, ptr uint32) int32 {
+func processReadI32(mem wasi.Memory, ptr uint32) int32 {
 	v, _ := mem.ReadUint32Le(ptr)
 	return int32(v)
 }

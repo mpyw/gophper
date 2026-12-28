@@ -10,8 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tetratelabs/wazero"
-
 	"github.com/mpyw/gophper/internal/wasi"
 )
 
@@ -66,33 +64,33 @@ func NewSignals(run Run) *Signals {
 
 // ExportSignals adds the host functions to b. from returns the state of
 // the instance a call comes from, or nil.
-func ExportSignals(b wazero.HostModuleBuilder, from func(context.Context) *Signals) {
-	b.NewFunctionBuilder().WithFunc(func(ctx context.Context, handled, ignored int64) {
+func ExportSignals(b wasi.Exports, from func(context.Context) *Signals) {
+	b["sig_watch"] = func(ctx context.Context, handled, ignored int64) {
 		if s := from(ctx); s != nil {
 			s.mu.Lock()
 			s.handled, s.ignored = uint64(handled), uint64(ignored)
 			s.mu.Unlock()
 		}
-	}).Export("sig_watch")
-	b.NewFunctionBuilder().WithFunc(func(ctx context.Context) int64 {
+	}
+	b["sig_take"] = func(ctx context.Context) int64 {
 		s := from(ctx)
 		if s == nil {
 			return 0
 		}
 		return int64(s.take())
-	}).Export("sig_take")
-	b.NewFunctionBuilder().WithFunc(func(ctx context.Context, mask int64, timeoutMs int32) int32 {
+	}
+	b["sig_wait"] = func(ctx context.Context, mask int64, timeoutMs int32) int32 {
 		if s := from(ctx); s != nil {
 			return s.wait(uint64(mask), timeoutMs)
 		}
 		return 0
-	}).Export("sig_wait")
-	b.NewFunctionBuilder().WithFunc(func(ctx context.Context, seconds int32) int32 {
+	}
+	b["alarm"] = func(ctx context.Context, seconds int32) int32 {
 		if s := from(ctx); s != nil {
 			return s.SetAlarm(seconds)
 		}
 		return 0
-	}).Export("alarm")
+	}
 }
 
 // take hands the pending signals to the guest, and stops their grace.

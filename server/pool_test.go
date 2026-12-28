@@ -20,7 +20,7 @@ import (
 // as PHP sees them.
 func poolForTest(t *testing.T) (*pool, map[string]string) {
 	t.Helper()
-	engine, err := gophper.NewEngine(context.Background(), gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(context.Background(), gophper.EngineConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestPoolWorkerCannotListen(t *testing.T) {
 
 // TestPoolStopWaitsForStopping stops a worker, as a canceled request does,
 // then closes the pool at once. Closing must wait for that worker too: the
-// engine closing under a running php-cgi crashed in wazero.
+// engine must not close under a running php-cgi.
 func TestPoolStopWaitsForStopping(t *testing.T) {
 	p, vars := poolForTest(t)
 	p.poolRunForTest(t, vars)
@@ -184,7 +184,7 @@ func TestPoolStopWaitsForStopping(t *testing.T) {
 // A php.ini file that cannot be written fails the pool, and leaves no
 // directory of files behind.
 func TestPoolINIFileUnwritable(t *testing.T) {
-	engine, err := gophper.NewEngine(context.Background(), gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(context.Background(), gophper.EngineConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +298,7 @@ func TestINISpecialSection(t *testing.T) {
 // TestPoolConfigErrors fails where the opcache or temporary directory
 // cannot be made.
 func TestPoolConfigErrors(t *testing.T) {
-	engine, err := gophper.NewEngine(context.Background(), gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(context.Background(), gophper.EngineConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +387,7 @@ func TestPoolRunAfterClose(t *testing.T) {
 // TestPoolWorkerDirFails: when the workers' directory cannot be made, the
 // ini directory made before it goes too.
 func TestPoolWorkerDirFails(t *testing.T) {
-	engine, err := gophper.NewEngine(context.Background(), gophper.DefaultEngineConfig())
+	engine, err := gophper.NewEngine(context.Background(), gophper.EngineConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tetratelabs/wazero"
-
 	"github.com/mpyw/gophper/internal/wasi"
 )
 
@@ -131,73 +129,33 @@ func TestSignalsAlarm(t *testing.T) {
 // where from finds none.
 func TestExportSignals(t *testing.T) {
 	ctx := context.Background()
-	r := wazero.NewRuntime(ctx)
-	defer func() { _ = r.Close(ctx) }()
 	var s *Signals
-	b := r.NewHostModuleBuilder("env")
-	ExportSignals(b, func(context.Context) *Signals { return s })
-	if _, err := b.Instantiate(ctx); err != nil {
-		t.Fatal(err)
-	}
-	// Host modules cannot be called from Go, so a guest module re-exports
-	// the four functions. i32 is 0x7f, i64 0x7e.
-	sigs := []struct {
-		name            string
-		params, results string
-	}{
-		{"sig_watch", "\x7e\x7e", ""},
-		{"sig_take", "", "\x7e"},
-		{"sig_wait", "\x7e\x7f", "\x7f"},
-		{"alarm", "\x7f", "\x7f"},
-	}
-	section := func(id byte, count int, body []byte) []byte {
-		return append([]byte{id, byte(len(body) + 1), byte(count)}, body...)
-	}
-	var types, imports, exports []byte
-	for i, f := range sigs {
-		types = append(types, 0x60, byte(len(f.params)))
-		types = append(append(types, f.params...), byte(len(f.results)))
-		types = append(types, f.results...)
-		imports = append(append(imports, 3), "env"...)
-		imports = append(append(append(imports, byte(len(f.name))), f.name...), 0x00, byte(i))
-		exports = append(append(append(exports, byte(len(f.name))), f.name...), 0x00, byte(i))
-	}
-	bin := []byte("\x00asm\x01\x00\x00\x00")
-	bin = append(bin, section(1, len(sigs), types)...)
-	bin = append(bin, section(2, len(sigs), imports)...)
-	bin = append(bin, section(7, len(sigs), exports)...)
-	m, err := r.Instantiate(ctx, bin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	call := func(name string, args ...uint64) uint64 {
-		t.Helper()
-		res, err := m.ExportedFunction(name).Call(ctx, args...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(res) == 0 {
-			return 0
-		}
-		return res[0]
+	x := wasi.Exports{}
+	ExportSignals(x, func(context.Context) *Signals { return s })
+	watch, ok1 := x["sig_watch"].(func(context.Context, int64, int64))
+	take, ok2 := x["sig_take"].(func(context.Context) int64)
+	wait, ok3 := x["sig_wait"].(func(context.Context, int64, int32) int32)
+	alarm, ok4 := x["alarm"].(func(context.Context, int32) int32)
+	if !ok1 || !ok2 || !ok3 || !ok4 {
+		t.Fatalf("exports %T", x)
 	}
 	for _, inst := range []*Signals{nil, NewSignals(newTestRun(ctx))} {
 		s = inst
-		call("sig_watch", 1<<10, 0)
+		watch(ctx, 1<<10, 0)
 		if s != nil {
 			s.Deliver(10)
 		}
-		want := uint64(0)
+		want := int64(0)
 		if s != nil {
 			want = 1 << 10
 		}
-		if got := call("sig_take"); got != want {
+		if got := take(ctx); got != want {
 			t.Errorf("sig_take = %d, want %d", got, want)
 		}
-		if got := call("sig_wait", 1<<10, 0); got != 0 {
+		if got := wait(ctx, 1<<10, 0); got != 0 {
 			t.Errorf("sig_wait = %d", got)
 		}
-		if got := call("alarm", 0); got != 0 {
+		if got := alarm(ctx, 0); got != 0 {
 			t.Errorf("alarm = %d", got)
 		}
 	}

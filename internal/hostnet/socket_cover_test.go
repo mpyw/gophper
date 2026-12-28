@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/mpyw/gophper/internal/wasi"
-	"github.com/tetratelabs/wazero"
 )
 
 // errSocketBroken is a host error that maps to no errno of its own.
@@ -85,16 +84,8 @@ func socketPeerClosed(t *testing.T, c net.Conn) bool {
 
 // Every host function is exported under the name gophper-wasm imports.
 func TestSocketExportSockets(t *testing.T) {
-	ctx := context.Background()
-	r := wazero.NewRuntime(ctx)
-	defer func() { _ = r.Close(ctx) }()
-	b := r.NewHostModuleBuilder("gophper")
-	ExportSockets(b, func(context.Context) *Sockets { return nil })
-	m, err := b.Instantiate(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defs := m.ExportedFunctionDefinitions()
+	defs := wasi.Exports{}
+	ExportSockets(defs, func(context.Context) *Sockets { return nil })
 	for _, name := range []string{"sock_open", "sock_poll", "pipe_open", "sock_pair"} {
 		if defs[name] == nil {
 			t.Errorf("%s is not exported", name)
