@@ -730,9 +730,16 @@ func todoHandler(engine *gophper.Engine, db *sql.DB) (http.Handler, error) {
 
 var _ = todoHandler
 
-// In the package that defines the extension.
+func newExtension() *gophper.Extension {
+	ext := gophper.NewExtension("myapp")
+	ext.Func("slug", func(title string) string {
+		return strings.ReplaceAll(strings.ToLower(title), " ", "-")
+	}).Params("title")
+	return ext
+}
+
 func TestExtension(t *testing.T) {
-	if err := functions().Err(); err != nil {
+	if err := newExtension().Err(); err != nil {
 		t.Fatal(err)
 	}
 }

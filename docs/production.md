@@ -5,6 +5,11 @@
 `server.PHPConfig` has `Extensions` too, for `NewHTTPHandler` and the FastCGI server.
 
 ```go
+type Todo struct {
+	ID    int    `json:"id"`
+	Title string `json:"title"`
+}
+
 func todoHandler(engine *gophper.Engine, db *sql.DB) (http.Handler, error) {
 	ext := gophper.NewExtension("todos")
 	ext.Func("todos", func(ctx context.Context, limit int) (todos []Todo, err error) {
@@ -46,10 +51,23 @@ func todoHandler(engine *gophper.Engine, db *sql.DB) (http.Handler, error) {
 
 `Err` returns every mistake in the definitions. A test finds them without running PHP.
 
+Build the extension in a function of its own, so the program and the test share it:
+
 ```go
-// In the package that defines the extension.
+func newExtension() *gophper.Extension {
+	ext := gophper.NewExtension("myapp")
+	ext.Func("slug", func(title string) string {
+		return strings.ReplaceAll(strings.ToLower(title), " ", "-")
+	}).Params("title")
+	return ext
+}
+```
+
+Then check it in a `_test.go` file of the same package:
+
+```go
 func TestExtension(t *testing.T) {
-	if err := functions().Err(); err != nil {
+	if err := newExtension().Err(); err != nil {
 		t.Fatal(err)
 	}
 }

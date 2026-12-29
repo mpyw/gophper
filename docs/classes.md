@@ -130,6 +130,15 @@ A Go function that takes `*Account` also accepts a `SavingsAccount`. It gets the
 PHP can neither clone nor serialize an object of a Go class, unless you say how.
 
 ```go
+type Money struct {
+	Amount   int    `json:"amount"`
+	Currency string `json:"currency"`
+}
+
+func (m *Money) String() string { return fmt.Sprintf("%d %s", m.Amount, m.Currency) }
+```
+
+```go
 money := ext.Class[Money]("Money").Fields("amount", "currency").Implements("Stringable")
 money.Constructor(func(amount int, currency string) *Money { return &Money{amount, currency} }).
 	Params("amount", "currency = 'JPY'")
@@ -169,6 +178,15 @@ PHP cannot clone exceptions, so `Clone` on an exception class is a mistake that 
 ## Cleanup
 
 `OnRelease` runs when PHP lets go of an object.
+
+```go
+type TempFile struct{ f *os.File }
+
+func (t *TempFile) Write(s string) error {
+	_, err := t.f.WriteString(s)
+	return err
+}
+```
 
 ```go
 file := ext.Class[TempFile]("TempFile")
