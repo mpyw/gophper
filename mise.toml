@@ -1,3 +1,24 @@
 [tools]
 "github:mpyw/declscope" = "0.28.0"
 golangci-lint = "2.14.0"
+
+[tasks.docs-build]
+description = "Build and check the documentation site, in .site/out"
+run = """
+python3 -m venv .site/venv
+.site/venv/bin/pip install --quiet -r .github/scripts/docs-requirements.txt
+.site/venv/bin/python .github/scripts/test-docs-pipeline.py
+.site/venv/bin/python .github/scripts/check-docs-links.py
+.site/venv/bin/python .github/scripts/build-docs-site.py
+DISABLE_MKDOCS_2_WARNING=true .site/venv/bin/mkdocs build --strict
+.site/venv/bin/python .github/scripts/check-site-links.py
+"""
+
+[tasks.docs-serve]
+description = "Serve the documentation site at http://127.0.0.1:8000"
+run = """
+python3 -m venv .site/venv
+.site/venv/bin/pip install --quiet -r .github/scripts/docs-requirements.txt
+.site/venv/bin/python .github/scripts/build-docs-site.py
+DISABLE_MKDOCS_2_WARNING=true .site/venv/bin/mkdocs serve --strict
+"""

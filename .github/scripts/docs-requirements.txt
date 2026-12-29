@@ -1,0 +1,10 @@
+# Pinned dependencies for building the GitHub Pages site (see mkdocs.yml and
+# .github/scripts/build-docs-site.py). Installed by `mise docs-build`/`docs-serve` and by
+# the Pages workflow. mkdocs-material pulls in mkdocs, Python-Markdown, and
+# pymdown-extensions (the GitHub-compatible slugifier the site relies on).
+mkdocs-material==9.7.7
+# Builds each version of the site into a folder of its own, for the version selector.
+mike==2.2.0
+mkdocs-literate-nav==0.6.3
+# Converts GitHub-style callouts (> [!NOTE], [!TIP], …) into Material admonitions.
+mkdocs-callouts==1.16.1
