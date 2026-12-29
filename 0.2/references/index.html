@@ -1,0 +1,1697 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Run PHP from Go with no cgo. Serve PHP apps, and write PHP extensions in Go.">
+      
+      
+      
+        <link rel="canonical" href="https://mpyw.github.io/gophper/latest/references/">
+      
+      
+        <link rel="prev" href="../examples/">
+      
+      
+        <link rel="next" href="../performance/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/icon.png">
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>References - gophper</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/docs-extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+    
+  
+  
+  
+  
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="gophper">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="References · gophper">
+  <meta property="og:description" content="Run PHP from Go with no cgo. Serve PHP apps, and write PHP extensions in Go.">
+  <meta property="og:image" content="https://mpyw.github.io/gophper/latest/assets/social-preview.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="gophper — Run PHP from Go with no cgo. Serve PHP apps, and write PHP extensions in Go.">
+  
+  <meta property="og:url" content="https://mpyw.github.io/gophper/latest/references/">
+  
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="References · gophper">
+  <meta name="twitter:description" content="Run PHP from Go with no cgo. Serve PHP apps, and write PHP extensions in Go.">
+  <meta name="twitter:image" content="https://mpyw.github.io/gophper/latest/assets/social-preview.png">
+  <meta name="twitter:image:alt" content="gophper — Run PHP from Go with no cgo. Serve PHP apps, and write PHP extensions in Go.">
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="cyan">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#references" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="gophper" class="md-header__button md-logo" aria-label="gophper" data-md-component="logo">
+      
+  <img src="../assets/icon.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            gophper
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              References
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="cyan"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="cyan"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/mpyw/gophper" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mpyw/gophper
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="gophper" class="md-nav__button md-logo" aria-label="gophper" data-md-component="logo">
+      
+  <img src="../assets/icon.png" alt="logo">
+
+    </a>
+    gophper
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/mpyw/gophper" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mpyw/gophper
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage-as-a-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Usage: As a Library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage-as-a-tool/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Usage: As a Tool
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    References
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    References
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#packages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Packages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#engine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Engine
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#go-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Go functions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sandbox" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sandbox
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Install
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commands
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#global-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Global options
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gophper-php" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gophper php
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gophper-serve" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gophper serve
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gophper-fcgi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gophper fcgi
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#options-for-serve-and-fcgi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Options for serve and fcgi
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#extensions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Extensions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What works
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Windows
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../license/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    License
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#packages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Packages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#engine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Engine
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#go-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Go functions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sandbox" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sandbox
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Install
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commands
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#global-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Global options
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gophper-php" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gophper php
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gophper-serve" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gophper serve
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gophper-fcgi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gophper fcgi
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#options-for-serve-and-fcgi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Options for serve and fcgi
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#extensions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Extensions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What works
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Windows
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h1>
+<ul>
+<li>Library: <a href="./#packages">Packages</a>, <a href="./#engine">Engine</a>, <a href="./#go-functions">Go functions</a>, <a href="./#sandbox">Sandbox</a></li>
+<li>Tool: <a href="./#install">Install</a>, <a href="./#commands">Commands</a>, <a href="./#global-options">Global options</a>, <a href="./#gophper-php">gophper php</a>, <a href="./#gophper-serve">gophper serve</a>, <a href="./#gophper-fcgi">gophper fcgi</a>, <a href="./#options-for-serve-and-fcgi">Options for serve and fcgi</a></li>
+<li>Both: <a href="./#extensions">Extensions</a>, <a href="./#what-works">What works</a>, <a href="./#windows">Windows</a></li>
+</ul>
+<h2 id="packages">Packages<a class="headerlink" href="#packages" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Package</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>github.com/mpyw/gophper</code></td>
+<td><code>Engine</code>. It runs the CLI or the CGI SAPI once per call.</td>
+</tr>
+<tr>
+<td><code>github.com/mpyw/gophper/server</code></td>
+<td><code>HTTPHandler</code>, an <code>http.Handler</code>, and <code>FastCGIServer</code>. Both take a <code>PHPConfig</code>.</td>
+</tr>
+</tbody>
+</table>
+<p><code>HTTPConfig</code> and <code>FastCGIConfig</code> have the same settings as the <a href="./#gophper-serve"><code>serve</code></a> and <a href="./#gophper-fcgi"><code>fcgi</code></a> options.</p>
+<h2 id="engine">Engine<a class="headerlink" href="#engine" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NewEngine(ctx, cfg)</code></td>
+<td>Prepares an engine. It is safe for concurrent use.</td>
+</tr>
+<tr>
+<td><code>Engine.RunCLI(ctx, opts)</code></td>
+<td>Runs the PHP CLI SAPI and returns its exit code</td>
+</tr>
+<tr>
+<td><code>Engine.RunCGI(ctx, opts)</code></td>
+<td>Runs php-cgi once in CGI mode and returns its exit code. The request comes from CGI variables in <code>Env</code>, and the body from <code>Stdin</code>. The raw response goes to <code>Stdout</code>, headers included.</td>
+</tr>
+<tr>
+<td><code>Engine.Close(ctx)</code></td>
+<td>Cancels the runs in progress and waits for them. A later run returns <code>ErrEngineClosed</code>.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="go-functions">Go functions<a class="headerlink" href="#go-functions" title="Permanent link">&para;</a></h2>
+<p><code>Options.Functions</code> maps PHP function names to Go functions.
+Values convert like this, in both directions:</p>
+<table>
+<thead>
+<tr>
+<th>PHP</th>
+<th>Go</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>null</code>, <code>bool</code>, <code>int</code>, <code>float</code>, <code>string</code></td>
+<td><code>nil</code>, <code>bool</code>, <code>int64</code>, <code>float64</code>, <code>string</code></td>
+</tr>
+<tr>
+<td>An array with the keys 0 to n-1</td>
+<td><code>[]any</code></td>
+</tr>
+<tr>
+<td>Any other array, or an object</td>
+<td><code>map[string]any</code></td>
+</tr>
+<tr>
+<td>An exception (<code>RuntimeException</code>)</td>
+<td>A returned <code>error</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="sandbox">Sandbox<a class="headerlink" href="#sandbox" title="Permanent link">&para;</a></h2>
+<p>PHP gets nothing of the host unless <code>Options</code> says so:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+<th>Zero value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FS</code></td>
+<td>The directories PHP sees, from <code>NewFSConfig</code></td>
+<td>No file system</td>
+</tr>
+<tr>
+<td><code>HostPath</code></td>
+<td>Maps a path inside PHP to its host file, for permissions, owners, locks and child processes</td>
+<td>No path has a host file</td>
+</tr>
+<tr>
+<td><code>Processes</code></td>
+<td>PHP may start host programs. A child shares a <code>Stdin</code> that is a file. For any other, it reads nothing, so PHP keeps it all.</td>
+<td><code>proc_open</code> and the rest fail</td>
+</tr>
+<tr>
+<td><code>Network</code></td>
+<td>PHP may use TCP, UDP and DNS, as the Go process can. Unix sockets go through <code>HostPath</code> instead.</td>
+<td>Connections and servers fail with "Permission denied", and lookups fail</td>
+</tr>
+<tr>
+<td><code>MemoryLimit</code></td>
+<td>Caps PHP's memory in bytes, its own code and data included. <code>memory_limit</code> cannot lift it. At the cap, PHP prints <code>Out of memory</code> and aborts, and the run returns an error. Set <code>memory_limit</code> below the cap to get PHP's own fatal error instead.</td>
+<td>WebAssembly's 4 GiB</td>
+</tr>
+<tr>
+<td><code>Signals</code></td>
+<td>Signals for PHP, as from <code>signal.Notify</code>. Handled ones run the <code>pcntl</code> handler. The rest end the run with exit code 128 plus the signal number.</td>
+<td>No signals</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition tip">
+<p class="admonition-title">Important</p>
+<p>PHP cannot leave a mounted directory.
+A symbolic link in it that leads outside does not open. Mount the link's target too, at its own path.</p>
+</div>
+<h2 id="install">Install<a class="headerlink" href="#install" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Way</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A release binary</td>
+<td>Download the archive for your OS and CPU from <a href="https://github.com/mpyw/gophper/releases">Releases</a>. Put <code>gophper</code> on your <code>PATH</code>. <code>checksums.txt</code> has their SHA-256.</td>
+</tr>
+<tr>
+<td><a href="https://mise.jdx.dev/">mise</a></td>
+<td><code>mise use -g github:mpyw/gophper</code></td>
+</tr>
+<tr>
+<td>From source</td>
+<td><code>CGO_ENABLED=0 go install github.com/mpyw/gophper/cmd/gophper@latest</code></td>
+</tr>
+</tbody>
+</table>
+<p>Releases cover macOS, Linux and Windows, each on amd64 and arm64.</p>
+<p><code>gophper --version</code> names what is inside too. Put it in a bug report:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">$ </span>gophper<span class="w"> </span>--version
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="go">gophper version v0.2.0 (PHP 8.6.0, gophper-wasm v0.3.0, go1.27.3 darwin/arm64)</span>
+</code></pre></div>
+<h2 id="commands">Commands<a class="headerlink" href="#commands" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gophper php [php options] [file] [args...]</code></td>
+<td>The php CLI. Every argument goes to PHP.</td>
+</tr>
+<tr>
+<td><code>gophper serve [options]</code></td>
+<td>Serves a PHP app over HTTP or HTTPS, with no web server in front</td>
+</tr>
+<tr>
+<td><code>gophper fcgi [options]</code></td>
+<td>A FastCGI server, like php-fpm</td>
+</tr>
+<tr>
+<td><code>gophper licenses</code></td>
+<td>Prints the licenses of gophper and everything in it</td>
+</tr>
+</tbody>
+</table>
+<h2 id="global-options">Global options<a class="headerlink" href="#global-options" title="Permanent link">&para;</a></h2>
+<p>These go before the subcommand:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>gophper<span class="w"> </span>--cache-dir<span class="w"> </span>DIR<span class="w"> </span>serve
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--cache-dir DIR</code></td>
+<td>Where the program that <code>PHP_BINARY</code> names is kept. Default: the user cache directory.</td>
+</tr>
+<tr>
+<td><code>--no-cache</code></td>
+<td>Keep that program in a temporary directory instead</td>
+</tr>
+</tbody>
+</table>
+<p>Each option of every command also reads an environment variable: <code>GOPHPER_</code> and its name in upper snake case.
+For example, <code>--max-wait-time</code> reads <code>GOPHPER_MAX_WAIT_TIME</code>.</p>
+<h2 id="gophper-php">gophper php<a class="headerlink" href="#gophper-php" title="Permanent link">&para;</a></h2>
+<p>The CLI mounts the host file system at <code>/</code>. It starts in the current directory.</p>
+<table>
+<thead>
+<tr>
+<th>php.ini from</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/etc/gophper/php.ini</code> on the host</td>
+<td>Read when it exists, as native PHP reads its own</td>
+</tr>
+<tr>
+<td>A file</td>
+<td><code>gophper php -c FILE</code>, or <code>PHPRC=FILE</code></td>
+</tr>
+<tr>
+<td>A directory of <code>.ini</code> files</td>
+<td><code>PHP_INI_SCAN_DIR=DIR</code></td>
+</tr>
+<tr>
+<td>One setting</td>
+<td><code>gophper php -d KEY=VALUE</code></td>
+</tr>
+</tbody>
+</table>
+<div class="admonition tip">
+<p class="admonition-title">Tip</p>
+<p><code>gophper php -S localhost:8000 router.php</code> runs PHP's built-in development server.
+It serves one request at a time, in a single instance. Use <code>gophper serve</code> for anything more.</p>
+</div>
+<h2 id="gophper-serve">gophper serve<a class="headerlink" href="#gophper-serve" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>gophper<span class="w"> </span>serve<span class="w"> </span>--root<span class="w"> </span>public<span class="w"> </span>--listen<span class="w"> </span><span class="m">127</span>.0.0.1:8080
+</code></pre></div>
+<p>Workers serve the requests, as php-fpm's children do.
+Each is a long-lived PHP instance that serves one request at a time.
+PHP resets its state between them.</p>
+<p>Requests are routed like Caddy's <code>php_server</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Request</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A file ending in <code>.php</code>, such as <code>/admin.php/users/1</code></td>
+<td>Runs it. The rest of the path is <code>PATH_INFO</code>.</td>
+</tr>
+<tr>
+<td>Another existing file</td>
+<td>Sent as is</td>
+</tr>
+<tr>
+<td>A directory</td>
+<td>Runs its index file</td>
+</tr>
+<tr>
+<td>Anything else</td>
+<td>Runs the front controller, <code>index.php</code></td>
+</tr>
+<tr>
+<td>A path with a segment that starts with <code>.</code>, such as <code>/.env</code></td>
+<td>404, except <code>/.well-known</code></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--listen ADDR</code></td>
+<td>Default: <code>127.0.0.1:8080</code>, or <code>:443</code> with <code>--domain</code></td>
+</tr>
+<tr>
+<td><code>--root DIR</code></td>
+<td>The document root. It must be inside a <code>--mount</code>. Default: <code>.</code></td>
+</tr>
+<tr>
+<td><code>--router FILE</code></td>
+<td>Runs for every request, as with <code>php -S</code>. If it returns <code>false</code>, the script the path names runs, or the file is sent.</td>
+</tr>
+<tr>
+<td><code>--index FILE</code></td>
+<td>A file a directory runs. Repeatable. Default: <code>index.php</code></td>
+</tr>
+<tr>
+<td><code>--front-controller FILE</code></td>
+<td>Runs for paths that are not files. <code>off</code> answers 404. Default: <code>index.php</code></td>
+</tr>
+<tr>
+<td><code>--split-path SUFFIX</code></td>
+<td>Ends a script's path, before <code>PATH_INFO</code>. Repeatable. Default: <code>.php</code></td>
+</tr>
+<tr>
+<td><code>--no-static</code></td>
+<td>Answers files other than scripts with 404</td>
+</tr>
+<tr>
+<td><code>--max-body SIZE</code></td>
+<td>Limits request bodies, such as <code>64M</code>. <code>0</code> means no limit. Default: <code>64M</code>.</td>
+</tr>
+<tr>
+<td><code>--domain NAME</code></td>
+<td>Serves HTTPS with a Let's Encrypt certificate. Repeatable. Also listens on <code>:80</code> for the challenge.</td>
+</tr>
+<tr>
+<td><code>--tls-cert FILE</code>, <code>--tls-key FILE</code></td>
+<td>Serves HTTPS with these files</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>A request body is read in full before PHP runs, as nginx does.
+Beyond 1 MiB, it waits in a file in the system's temporary directory.
+With <code>--max-body 0</code>, that file can grow without limit.</p>
+</div>
+<p>For a Laravel-style layout, run from the project directory.
+<code>--mount</code> defaults to the current directory, so PHP reaches <code>vendor/</code> and <code>storage/</code> outside <code>public/</code>.
+<a href="https://github.com/mpyw/gophper/blob/v0.2.x/examples"><code>examples/todos</code></a> is a Laravel 13 app that runs this way.</p>
+<div class="admonition tip">
+<p class="admonition-title">Tip</p>
+<p>For HTTP/3, compression or several sites in one server, put a web server in front.
+Caddy's <code>reverse_proxy</code> can point at <code>gophper serve</code>.
+Caddy's <code>php_fastcgi</code> and nginx's <code>fastcgi_pass</code> can point at <code>gophper fcgi</code>.</p>
+</div>
+<h2 id="gophper-fcgi">gophper fcgi<a class="headerlink" href="#gophper-fcgi" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>gophper<span class="w"> </span>fcgi<span class="w"> </span>--listen<span class="w"> </span>unix:/run/gophper.sock<span class="w"> </span>--mount<span class="w"> </span>/var/www<span class="w"> </span>-d<span class="w"> </span><span class="nv">max_execution_time</span><span class="o">=</span><span class="m">30</span>
+</code></pre></div>
+<p>The web server chooses the script, as with php-fpm.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+<th>php-fpm equivalent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--listen ADDR</code></td>
+<td>TCP address, or <code>unix:/path/to.sock</code>. Default: <code>127.0.0.1:9000</code>. Linux abstract sockets (<code>unix:@name</code>) are refused, as they have no permissions.</td>
+<td><code>listen</code></td>
+</tr>
+<tr>
+<td><code>--listen-mode MODE</code></td>
+<td>Permissions of a Unix socket. Default: <code>0660</code></td>
+<td><code>listen.mode</code></td>
+</tr>
+<tr>
+<td><code>--allowed-clients ADDR</code></td>
+<td>An address or prefix that may connect over TCP. Repeatable. Default: any</td>
+<td><code>listen.allowed_clients</code></td>
+</tr>
+<tr>
+<td><code>--limit-extensions EXT</code></td>
+<td>An extension a script may have. Repeatable. Default: <code>.php</code> and <code>.phar</code></td>
+<td><code>security.limit_extensions</code></td>
+</tr>
+<tr>
+<td><code>--ping-path PATH</code></td>
+<td>Answers <code>pong</code></td>
+<td><code>ping.path</code></td>
+</tr>
+<tr>
+<td><code>--status-path PATH</code></td>
+<td>Answers counters as text</td>
+<td><code>pm.status_path</code></td>
+</tr>
+</tbody>
+</table>
+<p>nginx:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">location</span><span class="w"> </span><span class="p">~</span><span class="w"> </span><span class="sr">\.php(/|$)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">    </span><span class="kn">fastcgi_split_path_info</span><span class="w"> </span><span class="s">^(.+\.php)(/.*)</span>$<span class="p">;</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="kn">fastcgi_pass</span><span class="w"> </span><span class="s">unix:/run/gophper.sock</span><span class="p">;</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">    </span><span class="kn">include</span><span class="w"> </span><span class="s">fastcgi_params</span><span class="p">;</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">    </span><span class="kn">fastcgi_param</span><span class="w"> </span><span class="s">SCRIPT_FILENAME</span><span class="w"> </span><span class="nv">$document_root$fastcgi_script_name</span><span class="p">;</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">    </span><span class="kn">fastcgi_param</span><span class="w"> </span><span class="s">PATH_INFO</span><span class="w"> </span><span class="nv">$fastcgi_path_info</span><span class="p">;</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="p">}</span>
+</code></pre></div>
+<p>Caddy:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>example.com<span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">    </span><span class="k">root</span><span class="w"> </span>*<span class="w"> </span>/var/www/public
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">    </span><span class="k">php_fastcgi</span><span class="w"> </span>unix//run/gophper.sock
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">    </span><span class="k">file_server</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="p">}</span>
+</code></pre></div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Every FastCGI param reaches <code>$_SERVER</code> unchanged, including <code>SCRIPT_NAME</code> and <code>PATH_INFO</code>.
+<code>SCRIPT_FILENAME</code> must be inside a <code>--mount</code>.</p>
+</div>
+<h2 id="options-for-serve-and-fcgi">Options for serve and fcgi<a class="headerlink" href="#options-for-serve-and-fcgi" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+<th>php-fpm equivalent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--mount DIR[:ro]</code></td>
+<td>A directory PHP may access, at the same path. Repeatable. Default: the current directory</td>
+<td></td>
+</tr>
+<tr>
+<td><code>--temp-dir DIR</code></td>
+<td>Mounted at <code>/tmp</code> inside PHP. Default: the system's. In Go, <code>TempDir</code> must be an absolute path.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>--no-processes</code></td>
+<td>Stops PHP from starting host programs (<code>proc_open</code>, <code>exec</code> and the rest)</td>
+<td><code>disable_functions</code></td>
+</tr>
+<tr>
+<td><code>--no-network</code></td>
+<td>Stops PHP from using TCP, UDP and DNS. Unix sockets inside the mounts still work.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>--memory-max SIZE</code></td>
+<td>Caps each PHP instance's memory, such as <code>512M</code>. <code>memory_limit</code> cannot lift it. At the cap, PHP aborts, and serve and fcgi replace the worker. A worker's opcache takes 64 MB of it, so a worker needs about 96M. serve and fcgi refuse a cap PHP cannot start under. Default: none</td>
+<td></td>
+</tr>
+<tr>
+<td><code>--no-workers</code></td>
+<td>Starts a fresh PHP instance for each request</td>
+<td></td>
+</tr>
+<tr>
+<td><code>--max-requests N</code></td>
+<td>Requests a worker serves before it is replaced. Default: 500</td>
+<td><code>pm.max_requests</code></td>
+</tr>
+<tr>
+<td><code>--opcache-dir DIR</code></td>
+<td>Where opcache keeps compiled scripts between requests. Default: the user cache directory</td>
+<td></td>
+</tr>
+<tr>
+<td><code>--no-opcache</code></td>
+<td>Leaves opcache off</td>
+<td><code>opcache.enable=0</code></td>
+</tr>
+<tr>
+<td><code>--concurrency N</code></td>
+<td>PHP instances at once. Default: the number of CPUs</td>
+<td><code>pm.max_children</code></td>
+</tr>
+<tr>
+<td><code>--max-wait-time DURATION</code></td>
+<td>How long a request waits for a free instance before 503. Default: no limit</td>
+<td></td>
+</tr>
+<tr>
+<td><code>-c FILE</code></td>
+<td>A php.ini file. <code>-d</code> entries come after it.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>-d KEY=VALUE</code></td>
+<td>A php.ini entry. Repeatable.</td>
+<td><code>php_admin_value</code></td>
+</tr>
+<tr>
+<td><code>-e KEY=VALUE</code></td>
+<td>An environment variable for PHP. Repeatable.</td>
+<td><code>env[KEY]</code></td>
+</tr>
+<tr>
+<td><code>--access-log FILE</code></td>
+<td>Appends an access log. <code>-</code> means stdout.</td>
+<td><code>access.log</code></td>
+</tr>
+</tbody>
+</table>
+<div class="admonition tip">
+<p class="admonition-title">Important</p>
+<p>PHP sees only <code>--mount</code> directories, <code>/tmp</code> and its own php.ini.
+The host environment is not passed to PHP, as with php-fpm's <code>clear_env</code>.
+The default php.ini sets <code>variables_order=GPCS</code>, as <code>php.ini-production</code> does.</p>
+</div>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>A child process runs outside the mounts, with the rights of the server.
+PHP may start one by default, as with php-fpm. Use <code>--no-processes</code> to stop it.
+PHP may also reach the server's network by default, as with php-fpm. Use <code>--no-network</code> to stop it.</p>
+</div>
+<h2 id="extensions">Extensions<a class="headerlink" href="#extensions" title="Permanent link">&para;</a></h2>
+<p>Every extension is built in. No other can be loaded, so <code>dl()</code> fails.
+A php.ini may still have a line such as <code>extension=intl</code>. It does nothing.</p>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Extensions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Text and data</td>
+<td>bcmath, calendar, ctype, exif, fileinfo, filter, iconv, mbstring, tokenizer</td>
+</tr>
+<tr>
+<td>Compression</td>
+<td>bz2, Phar, zip, zlib. zip has AES encryption.</td>
+</tr>
+<tr>
+<td>Images</td>
+<td>gd, with PNG and JPEG</td>
+</tr>
+<tr>
+<td>Languages</td>
+<td>intl, with ICU's data for English and Japanese</td>
+</tr>
+<tr>
+<td>Cryptography</td>
+<td>openssl, sodium</td>
+</tr>
+<tr>
+<td>XML</td>
+<td>dom, simplexml, xml, xmlreader, xmlwriter</td>
+</tr>
+<tr>
+<td>Databases</td>
+<td>mysqli, PDO with <code>pdo_mysql</code>, <code>pdo_pgsql</code> and <code>pdo_sqlite</code>, pgsql, redis with <code>session.save_handler=redis</code>, sqlite3</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>curl, with the same OpenSSL and CA bundle</td>
+</tr>
+<tr>
+<td>System</td>
+<td>pcntl, posix, session</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>There is no gmp. GMP is under the LGPL, and every program that uses gophper would have to comply with it.
+bcmath has big numbers too.</p>
+</div>
+<h2 id="what-works">What works<a class="headerlink" href="#what-works" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Language (enums, generators, property hooks, pipe operator, ...)</td>
+<td>Works</td>
+</tr>
+<tr>
+<td>Fatal errors, <code>exit()</code>, shutdown functions</td>
+<td>Works</td>
+</tr>
+<tr>
+<td><code>max_execution_time</code>, <code>set_time_limit()</code></td>
+<td>Works. The timer runs in Go, since WASI has no signals.</td>
+</tr>
+<tr>
+<td><code>pcntl</code>: signals, <code>pcntl_alarm()</code>, <code>pcntl_waitpid()</code></td>
+<td>Works. <code>gophper php</code> passes <code>SIGINT</code>, <code>SIGTERM</code>, <code>SIGHUP</code>, <code>SIGUSR1</code> and others to PHP, so <code>artisan queue:work</code> stops cleanly. <code>pcntl_fork()</code> fails. <code>pcntl_exec()</code> runs the program as a child and exits with its status.</td>
+</tr>
+<tr>
+<td>opcache</td>
+<td>In <code>serve</code> and <code>fcgi</code>, each worker keeps compiled scripts in its own shared memory, 64 MB. A file cache keeps them between workers, and for fresh instances. Raise the size with <code>-d opcache.memory_consumption=128</code>. The CLI leaves opcache off, as native PHP does.</td>
+</tr>
+<tr>
+<td>Sockets</td>
+<td>Tested: TCP clients and servers, UDP and Unix clients, <code>stream_select</code>, and the <code>http://</code> wrapper</td>
+</tr>
+<tr>
+<td>DNS</td>
+<td>Works, through Go's resolver</td>
+</tr>
+<tr>
+<td><code>date</code>, <code>pcre</code>, <code>hash</code>, <code>json</code>, <code>random</code>, <code>spl</code>, <code>uri</code>, <code>lexbor</code></td>
+<td>Works</td>
+</tr>
+<tr>
+<td><code>openssl</code>, including HTTPS with certificate checks</td>
+<td>Works. The CA bundle is Mozilla's, from gophper-wasm.</td>
+</tr>
+<tr>
+<td><code>dom</code>, <code>xml</code>, <code>simplexml</code>, <code>xmlreader</code>, <code>xmlwriter</code></td>
+<td>Works</td>
+</tr>
+<tr>
+<td>PDO with <code>pdo_mysql</code>, <code>pdo_pgsql</code> and <code>pdo_sqlite</code></td>
+<td>Works. Tested over TCP, Unix sockets and TLS, with MySQL's <code>caching_sha2_password</code> and PostgreSQL's SCRAM.</td>
+</tr>
+<tr>
+<td><code>sqlite3</code>, <code>mysqli</code>, <code>zlib</code></td>
+<td>Works</td>
+</tr>
+<tr>
+<td>Fibers</td>
+<td>Throws <code>Fibers are not supported on this platform</code>.</td>
+</tr>
+<tr>
+<td><code>proc_open</code>, <code>exec</code>, <code>shell_exec</code>, <code>system</code>, <code>passthru</code>, <code>popen</code></td>
+<td>Works. Children are host processes, started with Go's <code>os/exec</code>. Pipes, <code>socket</code> descriptors, files, the environment and the working directory are passed.</td>
+</tr>
+<tr>
+<td><code>PHP_BINARY</code></td>
+<td>Runs <code>gophper php</code> again, with the same global options. Composer and <code>artisan</code> start PHP this way. A library user who sets no <code>EngineConfig.PHPBinary</code> gets it empty, never another PHP from <code>PATH</code>.</td>
+</tr>
+<tr>
+<td><code>posix_*</code>, users and groups</td>
+<td>Works. They are the host's: the uid gophper runs as, and its user database.</td>
+</tr>
+<tr>
+<td><code>flock</code>, <code>chmod</code>, <code>chown</code>, <code>fileperms</code>, <code>fileowner</code>, <code>is_executable</code></td>
+<td>Works, on the host file. WASI itself has no permissions or locks.</td>
+</tr>
+<tr>
+<td><code>dns_get_record</code>, <code>checkdnsrr</code>, <code>getmxrr</code></td>
+<td>Works. The host queries the name servers in <code>/etc/resolv.conf</code>.</td>
+</tr>
+<tr>
+<td>The other <a href="./#extensions">extensions</a></td>
+<td>Work</td>
+</tr>
+<tr>
+<td>Loading other extensions, <code>dl()</code></td>
+<td>Fails</td>
+</tr>
+<tr>
+<td>Endless recursion</td>
+<td>Ends with PHP's error <code>Maximum call stack size ... reached</code>. Freeing an array or an object nested over about 100,000 levels deep ends the run with an error.</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>A script blocked reading a socket is not stopped by <code>max_execution_time</code>.
+Native PHP on Linux behaves the same, since it counts CPU time.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Go cannot preempt the translated code. PHP gives the Go scheduler a turn every so many VM instructions.
+A long loop inside one C function, such as a huge <code>preg_match</code>, holds its thread until it returns.</p>
+</div>
+<h2 id="windows">Windows<a class="headerlink" href="#windows" title="Permanent link">&para;</a></h2>
+<p>gophper runs on Windows too. These differ from Unix:</p>
+<table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>On Windows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Paths</td>
+<td>PHP sees each drive at <code>/c</code>, <code>/d</code> and so on. <code>C:\app\index.php</code> is <code>/c/app/index.php</code>. <code>gophper php</code> converts absolute path arguments. In Go, convert with <code>gophper.HostToGuest</code>.</td>
+</tr>
+<tr>
+<td>Temporary files</td>
+<td><code>gophper php</code> sets <code>TMPDIR</code> to the host's temporary directory, if unset.</td>
+</tr>
+<tr>
+<td>The working directory</td>
+<td>Without <code>Options.Dir</code>, PHP starts at <code>/</code>, which is no drive. Programs then cannot start. <code>gophper php</code> sets it to the current directory.</td>
+</tr>
+<tr>
+<td><code>proc_open</code> and the like</td>
+<td>Commands run with <code>sh</code> from <code>PATH</code>, as Git for Windows provides. Without one, they run with <code>cmd.exe /s /c</code>. A program by name is found in <code>PATH</code> with the extensions of <code>PATHEXT</code>. A <code>.bat</code> or <code>.cmd</code> file gets no argument that cmd.exe would read, such as one with <code>&amp;</code> or <code>%</code>.</td>
+</tr>
+<tr>
+<td><code>PHP_BINARY</code></td>
+<td>A <code>php.exe</code> that runs <code>gophper php</code>. It is gophper itself, linked or copied into the cache directory, with the global options in a file beside it. With <code>--no-cache</code>, it goes in the user's local application data.</td>
+</tr>
+<tr>
+<td>Users and groups</td>
+<td>The uid and gid are 1000. Every file is owned by them.</td>
+</tr>
+<tr>
+<td><code>stream_socket_pair</code></td>
+<td>Two loopback TCP sockets, as Windows has no <code>socketpair</code>.</td>
+</tr>
+<tr>
+<td><code>flock</code></td>
+<td>Converting a lock between shared and exclusive unlocks it first. Another process can take it in between.</td>
+</tr>
+<tr>
+<td><code>is_writable</code></td>
+<td>Only the read-only attribute counts.</td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../examples/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Examples">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Examples
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../performance/" class="md-footer__link md-footer__link--next" aria-label="Next: Performance">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Performance
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.expand", "navigation.top", "navigation.footer", "content.code.copy", "search.suggest", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>

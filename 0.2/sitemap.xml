@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+    <url>
+         <loc>https://mpyw.github.io/gophper/latest/</loc>
+         <lastmod>2026-12-29</lastmod>
+    </url>
+    <url>
+         <loc>https://mpyw.github.io/gophper/latest/examples/</loc>
+         <lastmod>2026-12-29</lastmod>
+    </url>
+    <url>
+         <loc>https://mpyw.github.io/gophper/latest/license/</loc>
+         <lastmod>2026-12-29</lastmod>
+    </url>
+    <url>
+         <loc>https://mpyw.github.io/gophper/latest/performance/</loc>
+         <lastmod>2026-12-29</lastmod>
+    </url>
+    <url>
+         <loc>https://mpyw.github.io/gophper/latest/references/</loc>
+         <lastmod>2026-12-29</lastmod>
+    </url>
+    <url>
+         <loc>https://mpyw.github.io/gophper/latest/usage-as-a-library/</loc>
+         <lastmod>2026-12-29</lastmod>
+    </url>
+    <url>
+         <loc>https://mpyw.github.io/gophper/latest/usage-as-a-tool/</loc>
+         <lastmod>2026-12-29</lastmod>
+    </url>
+</urlset>
