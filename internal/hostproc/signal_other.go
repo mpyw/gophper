@@ -37,6 +37,3 @@ func processSignalPID(pid int, s os.Signal) int32 {
 
 // processIgnoreSignals does nothing: only Unix hosts have signals to ignore.
 func processIgnoreSignals(*exec.Cmd, int64) (ready func(), err error) { return func() {}, nil }
-
-// processPeakKiB is 0: only Unix hosts tell the peak memory of a process.
-func processPeakKiB(*os.ProcessState) int64 { return 0 }

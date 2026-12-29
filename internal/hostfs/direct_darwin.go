@@ -1,4 +1,4 @@
-//declscope:namespace hostfs
+//declscope:namespace direct
 
 package hostfs
 
@@ -13,7 +13,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const directNoFollow = unix.O_NOFOLLOW
+const directNoFollow = unix.O_NOFOLLOW //declscope:shared(test) // hostfs_test.go
 
 // directAtNoFollowAny is AT_SYMLINK_NOFOLLOW_ANY, which x/sys/unix lacks.
 const directAtNoFollowAny = 0x0800

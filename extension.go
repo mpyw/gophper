@@ -1,5 +1,3 @@
-//declscope:namespace extension
-
 package gophper
 
 import (

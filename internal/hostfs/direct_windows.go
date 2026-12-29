@@ -1,4 +1,4 @@
-//declscope:namespace hostfs
+//declscope:namespace direct
 
 package hostfs
 
@@ -13,7 +13,7 @@ import (
 )
 
 // directNoFollow is no flag here.
-const directNoFollow = 0
+const directNoFollow = 0 //declscope:shared(test) // hostfs_test.go
 
 // directOpen opens the file name below dir. A symbolic link or a junction
 // anywhere in name is an error, and so is a directory.

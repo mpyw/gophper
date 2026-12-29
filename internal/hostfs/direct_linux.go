@@ -1,4 +1,4 @@
-//declscope:namespace hostfs
+//declscope:namespace direct
 
 package hostfs
 
@@ -10,7 +10,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const directNoFollow = unix.O_NOFOLLOW
+const directNoFollow = unix.O_NOFOLLOW //declscope:shared(test) // hostfs_test.go
 
 // directOpen opens name below dir. The kernel follows symbolic links, but
 // not out of dir. follow is for a link that name itself is.

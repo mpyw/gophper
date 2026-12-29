@@ -1,5 +1,3 @@
-//declscope:namespace hostfs
-
 package hostfs
 
 import (

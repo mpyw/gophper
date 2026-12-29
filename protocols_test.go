@@ -1,5 +1,3 @@
-//declscope:namespace protocols
-
 package gophper_test
 
 import (

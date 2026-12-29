@@ -1,5 +1,3 @@
-//declscope:namespace load
-
 package hostsys
 
 import (
