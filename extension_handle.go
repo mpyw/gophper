@@ -47,6 +47,11 @@ type handleReturn struct {
 //declscope:shared
 func handleOnce(id uint64) handleReturn { return handleReturn{id, &handleState{count: 1}} }
 
+type handleBorrow struct {
+	handleReturn
+	depth int
+}
+
 type handleEntry struct {
 	handle weak.Pointer[phpHandle]
 	state  *handleState
@@ -69,10 +74,15 @@ type handleTable struct {
 	//
 	//declscope:private
 	returned []handleReturn
-	// borrowed are to give back when no Go function runs any more.
+	// borrowed are to give back when the Go function that got them has
+	// ended.
 	//
 	//declscope:private
-	borrowed []handleReturn
+	borrowed []handleBorrow
+	// depth counts the Go functions that run.
+	//
+	//declscope:private
+	depth int
 }
 
 var handleSeed = maphash.MakeSeed()
@@ -140,7 +150,7 @@ func (t *handleTable) giveBack(h handleReturn) {
 
 // releaseHandle gives back the object that stands for v, as Go has the value.
 // But an object of a PHP subclass has more, which would be lost if the
-// running Go functions return v.
+// running Go function returns v.
 //
 //declscope:shared
 func (r *extensionRun) releaseHandle(v *goValue, id handleReturn, class string) {
@@ -150,19 +160,33 @@ func (r *extensionRun) releaseHandle(v *goValue, id handleReturn, class string) 
 		r.handles.giveBack(id)
 		return
 	}
-	r.handles.borrowed = append(r.handles.borrowed, id)
+	r.handles.borrowed = append(r.handles.borrowed, handleBorrow{id, r.handles.depth})
 }
 
-// releaseBorrowedHandles gives back what releaseHandle kept.
+// enterHandles tells that depth Go functions run now.
 //
 //declscope:shared
-func (r *extensionRun) releaseBorrowedHandles() {
+func (r *extensionRun) enterHandles(depth int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, h := range r.handles.borrowed {
-		r.handles.giveBack(h)
+	r.handles.depth = depth
+}
+
+// leaveHandles gives back what releaseHandle kept for the function at depth,
+// which has ended.
+//
+//declscope:shared
+func (r *extensionRun) leaveHandles(depth int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	t := &r.handles
+	t.depth = depth - 1
+	i := len(t.borrowed)
+	for ; i > 0 && t.borrowed[i-1].depth >= depth; i-- {
+		t.giveBack(t.borrowed[i-1].handleReturn)
 	}
-	r.handles.borrowed = nil
+	clear(t.borrowed[i:])
+	t.borrowed = t.borrowed[:i]
 }
 
 // collectHandles finds the values that Go is done with, and returns the list

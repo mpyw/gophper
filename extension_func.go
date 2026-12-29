@@ -447,6 +447,17 @@ func (b *funcBound) define(w *wireWriter, id int) {
 //declscope:shared
 func (b *funcBound) param(i int) *funcParam { return &b.params[min(i, len(b.params)-1)] }
 
+// takes reports whether n is a number of arguments that PHP sends for b.
+// Closure::bindTo can put another function behind a Closure.
+//
+//declscope:shared
+func (b *funcBound) takes(n uint32) bool {
+	if k := len(b.params); k > 0 && b.params[k-1].variadic {
+		return int(n) >= k-1
+	}
+	return int(n) == len(b.params)
+}
+
 // display is the name in messages.
 //
 //declscope:shared

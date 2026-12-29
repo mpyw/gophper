@@ -693,6 +693,7 @@ func (s *codecScope) sequence(t reflect.Type) (*codec, error) {
 			// The Go function cannot see an error in the middle, unless the
 			// second value is one.
 			v.Set(reflect.MakeFunc(t, func(args []reflect.Value) []reflect.Value {
+				stopped := false
 				yield := func(k, v reflect.Value) bool {
 					in := []reflect.Value{v}
 					if failing {
@@ -700,7 +701,8 @@ func (s *codecScope) sequence(t reflect.Type) (*codec, error) {
 					} else if key != nil {
 						in = []reflect.Value{k, v}
 					}
-					return args[0].Call(in)[0].Bool()
+					stopped = !args[0].Call(in)[0].Bool()
+					return !stopped
 				}
 				err := ErrNotInCall
 				if !c.over.Load() {
@@ -708,7 +710,7 @@ func (s *codecScope) sequence(t reflect.Type) (*codec, error) {
 				}
 				switch {
 				case err == nil:
-				case failing:
+				case failing && !stopped:
 					args[0].Call([]reflect.Value{reflect.Zero(valueType), reflect.ValueOf(err)})
 				default:
 					c.fail(err)
@@ -819,7 +821,7 @@ func codecSequence(c *conversion, r *wireReader, key, value *codec) (func(yield 
 	if err != nil {
 		return nil, err
 	}
-	return func(yield func(k, v reflect.Value) bool) error {
+	return func(yield func(k, v reflect.Value) bool) (err error) {
 		w := &wireWriter{b: []byte{'i'}}
 		if o.encode(c, w) != nil {
 			return ErrNotInCall
@@ -834,8 +836,12 @@ func codecSequence(c *conversion, r *wireReader, key, value *codec) (func(yield 
 			return w
 		}
 		defer func() {
-			// It fails once PHP is gone, and the iterator with it.
-			_ = c.ask(op('x'), func(*wireReader) error { return nil })
+			// This runs the finally of a generator. Any other error means
+			// that PHP is gone, and the iterator with it.
+			e := c.ask(op('x'), func(*wireReader) error { return nil })
+			if _, ok := errors.AsType[*Exception](e); ok && err == nil {
+				err = e
+			}
 		}()
 		for {
 			var k, v reflect.Value

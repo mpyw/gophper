@@ -3,6 +3,7 @@
 package gophper
 
 import (
+	"errors"
 	"io"
 	"reflect"
 	"sync/atomic"
@@ -171,7 +172,11 @@ func (s *goStream) serve(id int32, in *wireReader, out *wireWriter) error {
 			}
 		}
 		if n > 0 {
-			// The error comes with the next read.
+			// The error comes with the next read. But exit() ends PHP before
+			// that, and a destructor that reads then can go on.
+			if errors.Is(s.err, ErrExiting) {
+				s.err = nil
+			}
 			out.string(string(buf[:n]))
 			return nil
 		}

@@ -5,6 +5,7 @@ package gophper_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"iter"
@@ -75,6 +76,35 @@ func extensionLife(log func(string)) *gophper.Extension {
 	ext.Func("call", func(ctx context.Context, o *gophper.Object, m string) (any, error) { return o.Call(ctx, m) }).Params("o", "m")
 	ext.Func("make", func(ctx context.Context, class string) (*gophper.Object, error) { return gophper.New(ctx, class) }).Params("class")
 	ext.Func("run", func(f func() (any, error)) (any, error) { return f() }).Params("f")
+	ext.Func("out", func(f func() (any, error), x *any) (any, error) {
+		v, err := f()
+		*x = "new"
+		return v, err
+	}).Params("f", "&x")
+	ext.Func("ignore", func(f func() (any, error), x *any) string {
+		_, _ = f()
+		*x = "new"
+		return "ignored"
+	}).Params("f", "&x")
+	ext.Func("out_conn", func(x *string) *extensionConn {
+		*x = "str"
+		n++
+		return &extensionConn{id: n}
+	}).Params("&x")
+	ext.Func("take_first", func(s iter.Seq[any]) (out any) {
+		for v := range s {
+			return v
+		}
+		return nil
+	}).Params("s")
+	ext.Func("take_first_err", func(s iter.Seq2[any, error]) (any, error) {
+		for v, err := range s {
+			return v, err
+		}
+		return nil, nil
+	}).Params("s")
+	ext.Func("nullary", func() func() string { return func() string { return "none" } })
+	ext.Func("unary", func() func(int) int { return func(i int) int { return i + 1 } })
 	// It asks PHP for more, so PHP gets back what it can.
 	ext.Func("first", func(f func() (*extensionConn, error)) (*extensionConn, error) {
 		c, err := f()
@@ -179,6 +209,7 @@ func TestExtensionMemory(t *testing.T) {
 	extensionCheckWith(t, gophper.Options{Args: []string{"-d", "memory_limit=64M"}}, `
 		class Big { public string $s; public $self; function __construct() { $this->s = str_repeat("x", 1 << 20); } }
 		class BigError extends Exception { public string $s; function __construct() { $this->s = str_repeat("x", 1 << 20); } }
+		class BigConn extends Conn { public string $s; function __construct() { parent::__construct(); $this->s = str_repeat("x", 1 << 20); } }
 	`, []extensionCase{
 		{`for ($i = 0; $i < 300; $i++) { $big = str_repeat("x", 1 << 20); run(function () use ($big) { return strlen($big); }); } return "ok"`, `"ok"`},
 		{`for ($i = 0; $i < 300; $i++) { take(new Big); } return "ok"`, `"ok"`},
@@ -186,9 +217,70 @@ func TestExtensionMemory(t *testing.T) {
 		{`run(function () { for ($i = 0; $i < 300; $i++) { take(new Big); } return "ok"; })`, `"ok"`},
 		{`foreach (seq(300, fn () => new Big) as $v) {} return "ok"`, `"ok"`},
 		{`for ($i = 0; $i < 300; $i++) { swallow(function () { throw new BigError; }); } return "ok"`, `"ok"`},
+		// A PHP subclass of a Go class, which Go keeps for as long as a function runs.
+		{`run(function () { for ($i = 0; $i < 300; $i++) { save(new BigConn); } return "ok"; })`, `"ok"`},
+		{`run(function () { foreach (seq(300, fn () => new BigConn) as $v) {} return "ok"; })`, `"ok"`},
 		// What is in use stays.
 		{`$keep = []; for ($i = 0; $i < 30; $i++) { $keep[] = $b = new Big; take($b); } return count(array_filter($keep, fn ($b) => strlen($b->s) === 1 << 20))`, `30`},
 	}, extensionLife(func(string) {}))
+}
+
+// The value that a reference had may have a destructor, and that may call Go.
+// The rest of the result is not lost.
+func TestExtensionReferenceDestructor(t *testing.T) {
+	var log []string
+	extensionCheck(t, `
+		class O { public $o = 1; }
+		class Busy { function __destruct() { for ($j = 0; $j < 20; $j++) { take(str_repeat("x", 1 << 18)); gc(); } } }
+		class Fails { function __destruct() { throw new LogicException("dtor"); } }
+		class T { public int $i = 1; }
+	`, []extensionCase{
+		{`$x = new Busy; $r = out(fn () => new O, $x); return [$r, $x]`, `[{"o":1},"new"]`},
+		{`$x = new Fails; $r = null; try { $r = out(fn () => new O, $x); } catch (LogicException $e) { return [$e->getMessage(), $r, $x]; }`, `["dtor",null,"new"]`},
+		// The connection is closed at once.
+		{`$t = new T; try { out_conn($t->i); } catch (TypeError $e) { mark("failed"); return $e->getMessage(); }`, `"Cannot assign string to reference held by property T::$i of type int"`},
+	}, extensionLife(func(s string) { log = append(log, s) }))
+	if got := strings.Join(log, ","); got != "close 1,failed" {
+		t.Errorf("the log is %s", got)
+	}
+}
+
+// An exception of a generator's finally is not lost when Go stops early.
+func TestExtensionStopsEarly(t *testing.T) {
+	extensionCheck(t, `
+		class A implements IteratorAggregate { function __construct(private $fail = true) {} function getIterator(): Iterator { try { yield 1; yield 2; } finally { if ($this->fail) { throw new LogicException("commit failed"); } mark("done"); } } }
+		class Debug extends Conn { function __debugInfo() { return ["dbg" => 1]; } }
+	`, []extensionCase{
+		{`take_first(new A)`, `LogicException: commit failed`},
+		{`take_first_err(new A)`, `LogicException: commit failed`},
+		{`[take_first(new A(false)), take_first_err(new A(false))]`, `[1,1]`},
+
+		{`ob_start(); var_dump(new Debug); return str_contains(ob_get_clean(), "dbg")`, `true`},
+
+		{`$that = (new ReflectionFunction(nullary()))->getClosureThis(); (unary()->bindTo($that))(1)`, `Error: Cannot call a Go function through the Closure of another`},
+		{`$that = (new ReflectionFunction(unary()))->getClosureThis(); (nullary()->bindTo($that))()`, `Error: Cannot call a Go function through the Closure of another`},
+		{`$f = unary(); $that = (new ReflectionFunction($f))->getClosureThis(); return ($f->bindTo($that))(1)`, `2`},
+	}, extensionLife(func(string) {}))
+}
+
+// A panic of OnRelease ends the run with an error, and only the run.
+func TestExtensionReleasePanics(t *testing.T) {
+	released := 0
+	ext := gophper.NewExtension("panics")
+	ext.Class[extensionConn]("Conn").OnRelease(func(c *extensionConn) { released++; panic(fmt.Sprint("release ", released)) }).
+		Constructor(func() *extensionConn { return &extensionConn{} })
+	for _, code := range []string{
+		`$a = new Conn; $b = new Conn; $c = new Conn; $a = null; echo "never";`,
+		`$a = new Conn; $b = new Conn; $c = new Conn;`,
+	} {
+		released = 0
+		var out bytes.Buffer
+		_, err := newTestEngine(t).RunCLI(context.Background(), gophper.Options{Args: []string{"-r", code}, Stdout: &out, Extensions: []*gophper.Extension{ext}})
+		p, ok := errors.AsType[*gophper.PanicError](err)
+		if !ok || p.Value != "release 1" || released != 3 || out.String() != "" {
+			t.Errorf("%s: %v after %d, output %q", code, err, released, out.String())
+		}
+	}
 }
 
 func TestExtensionConstructorTwice(t *testing.T) {
@@ -341,6 +433,8 @@ func TestExtensionEndOfScript(t *testing.T) {
 		"session stream":  {`$w = closer(fn () => mark("cb")); session(function ($i, $d) { mark("write"); $GLOBALS["v"] = closer(fn () => mark("cb2")); return true; });`, 0, "write,cb2,cb"},
 		"session fails":   {`$w = closer(fn () => mark("cb")); session(function ($i, $d) { throw new Exception("no"); });`, 255, "cb"},
 		"session exits":   {`$w = closer(fn () => mark("cb")); session(function ($i, $d) { mark("write"); run(function () { exit(4); }); return true; });`, 4, "write,cb"},
+		"exit, then Go":   {`class X { function __destruct() { mark("a"); mark("b"); run(fn () => mark("c")); } } function f() { $x = new X; ignore(function () { exit(3); }, $x); mark("never"); } f();`, 3, "a,b,c"},
+		"exit, stream":    {`$r = reader(function () { static $n = 0; if (!$n++) { exit(6); } }); class X { function __construct(public $r) {} function __destruct() { mark("a"); try { fread($this->r, 1); } catch (Throwable $e) { mark(get_class($e)); } mark("b"); } } function f($r) { $x = new X($r); fread($r, 1); } f($r);`, 6, "a,b"},
 		"held":            {`take($d = new D("held")); unset($d); $c = new Conn; mark("end");`, 0, "end,close 1,gone held"},
 		"generator":       {`function g() { try { yield new Conn; } finally { run(fn () => mark("finally")); } } $g = g(); take($g); $g->current(); mark("end");`, 0, "end,finally,close 1"},
 	} {

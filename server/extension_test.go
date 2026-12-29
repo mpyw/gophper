@@ -314,6 +314,32 @@ func TestExtensionSessionHandler(t *testing.T) {
 	}
 }
 
+// A panic of OnRelease fails its request. The server goes on.
+func TestExtensionReleasePanics(t *testing.T) {
+	for name, mode := range extensionModes {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ext := gophper.NewExtension("app")
+			ext.Class[extensionCounter]("Counter").OnRelease(func(*extensionCounter) { panic("release") }).
+				Constructor(func() *extensionCounter { return &extensionCounter{} })
+			h := extensionHandler(t, map[string]string{
+				"two.php": `$a = new Counter; $b = new Counter; $a = null; echo "never";`,
+				"end.php": `$a = new Counter; $b = new Counter; echo "x";`,
+				"ok.php":  `echo "ok";`,
+			}, func(c *server.PHPConfig) { mode(c); c.Concurrency = 1 }, ext)
+			for range 3 {
+				if code, body := extensionGet(context.Background(), h, "/two.php"); code < 500 {
+					t.Errorf("%d %q", code, body)
+				}
+				extensionGet(context.Background(), h, "/end.php") // The response may be out already.
+				if code, body := extensionGet(context.Background(), h, "/ok.php"); code != 200 || body != "ok" {
+					t.Errorf("after it: %d %q", code, body)
+				}
+			}
+		})
+	}
+}
+
 type (
 	extensionShape       interface{ Area() int }
 	extensionShapeObject struct{ o *gophper.Object }

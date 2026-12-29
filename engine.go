@@ -130,7 +130,11 @@ func (e *Engine) run(ctx context.Context, argv0 string, opts Options) (code int,
 		binDir = filepath.Dir(e.phpBinary)
 	}
 	inst := newEngineInstance(ctx, cancel, binDir, opts, extensions)
-	defer inst.functions.Close()
+	defer func() {
+		if e := inst.functions.Close(); e != nil {
+			err = errors.Join(err, fmt.Errorf("php: %w", e))
+		}
+	}()
 	defer inst.signals.Stop()
 	defer inst.sockets.Close()
 	defer inst.processes.Close()

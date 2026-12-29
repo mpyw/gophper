@@ -62,9 +62,11 @@ type Host interface {
 	// Release tells that PHP let go of the Go value with this number.
 	// Functions may be running.
 	Release(handle int64)
-	// Leaving runs as the outermost function has ended, before its last
-	// message is encoded.
-	Leaving()
+	// Entering runs as a function starts, and Leaving as it has ended,
+	// before its last message is encoded. depth counts the functions that
+	// run, with this one.
+	Entering(depth int)
+	Leaving(depth int)
 	// Idle runs once no function does, after a call or a Release.
 	Idle()
 	// Collect returns the list of values that Go has no use for any more.
@@ -205,7 +207,13 @@ func (t Ticket) Do(message Message) ([]byte, error) {
 }
 
 // Close ends the calls that a run cut short has left. They get ErrExiting.
-func (s *Session) Close() {
+// It returns a PanicError if the host panics as it lets go of its values.
+func (s *Session) Close() (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			err = newPanicError(v)
+		}
+	}()
 	for len(s.calls) > 0 {
 		c := s.calls[len(s.calls)-1]
 		if c.serving != nil {
@@ -217,6 +225,7 @@ func (s *Session) Close() {
 	}
 	s.stop(nil)
 	s.host.RequestEnd()
+	return nil
 }
 
 // requestContext returns the context of the request, and makes it at first use.
@@ -271,6 +280,7 @@ func (s *Session) start(id int32, args []byte) {
 	ctx := s.requestContext()
 	c := &call{id: id, end: make(chan outcome, 1)}
 	s.enter(c)
+	s.host.Entering(len(s.calls))
 	go func() {
 		// Goexit runs the deferred function with nothing to recover.
 		o := outcome{panic: &PanicError{Value: "runtime.Goexit was called"}}
@@ -414,8 +424,8 @@ func (x exports) resume(ctx context.Context, m wasi.Module, depth int32, ptr uin
 
 // send makes m the pending message.
 func (s *Session) send(m Message, asking bool) {
-	if len(s.calls) == 0 {
-		s.host.Leaving()
+	if !asking {
+		s.host.Leaving(len(s.calls) + 1)
 	}
 	s.pending, s.asking, s.sent = m.Bytes(), asking, m
 	if len(s.calls) == 0 {

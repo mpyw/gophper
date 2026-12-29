@@ -28,8 +28,9 @@ func (h *testHost) RequestEnd()             {}
 func (h *testHost) Release(handle int64) {
 	h.log = append(h.log, fmt.Sprint("release ", handle))
 }
-func (h *testHost) Leaving() { h.log = append(h.log, "leaving") }
-func (h *testHost) Idle()    { h.log = append(h.log, "idle") }
+func (h *testHost) Entering(depth int) { h.log = append(h.log, fmt.Sprint("enter ", depth)) }
+func (h *testHost) Leaving(depth int)  { h.log = append(h.log, fmt.Sprint("leave ", depth)) }
+func (h *testHost) Idle()              { h.log = append(h.log, "idle") }
 func (h *testHost) Collect() []byte {
 	h.log = append(h.log, "collect")
 	return []byte("list")
@@ -252,7 +253,9 @@ func TestSessionClose(t *testing.T) {
 		defer func() { _ = recover() }() // the run ends here
 		g.run(0, "")
 	}()
-	g.s.Close()
+	if err := g.s.Close(); err != nil {
+		t.Error(err)
+	}
 	if s := <-got; s != "error: "+ErrExiting.Error() {
 		t.Error(s)
 	}
@@ -275,7 +278,7 @@ func TestSessionCollect(t *testing.T) {
 	if got := collect() + "," + g.run(0, ""); got != "list,list" {
 		t.Errorf("got %s", got)
 	}
-	if got := strings.Join(h.log, " "); got != "collect collect leaving idle" {
+	if got := strings.Join(h.log, " "); got != "collect enter 1 collect leave 1 idle" {
 		t.Errorf("the host saw %s", got)
 	}
 }

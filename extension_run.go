@@ -263,6 +263,9 @@ func (r *extensionRun) Call(ctx context.Context, id int32, args []byte) hostfn.M
 	out.u32(0) // no references
 	switch id {
 	case runCallClosure:
+		if !v.closure.bound.takes((&wireReader{in.b}).u32()) {
+			return r.throw(nil, &throwError{"Error", "Cannot call a Go function through the Closure of another"})
+		}
 		return v.closure.bound.call(ctx, newConversion(ctx, r, v.closure.conv.ext), in, v.closure.fn)
 	case runCallClone:
 		res := v.class.clone.Call([]reflect.Value{v.ptr})
@@ -346,8 +349,11 @@ func (r *extensionRun) Release(handle int64) {
 	}
 }
 
+// Entering implements hostfn.Host.
+func (r *extensionRun) Entering(depth int) { r.enterHandles(depth) }
+
 // Leaving implements hostfn.Host.
-func (r *extensionRun) Leaving() { r.releaseBorrowedHandles() }
+func (r *extensionRun) Leaving(depth int) { r.leaveHandles(depth) }
 
 // Collect implements hostfn.Host. PHP asks when it uses much memory, which
 // Go's garbage collector cannot see.
@@ -355,13 +361,19 @@ func (r *extensionRun) Collect() []byte { return r.collectHandles() }
 
 // Idle implements hostfn.Host.
 func (r *extensionRun) Idle() {
+	// Each value gets its turn, even if one before it panics.
+	var failed any
 	for i := 0; i < len(r.released); i++ {
-		v := r.released[i]
-		r.released[i] = nil // It runs once, even if it panics.
-		if v != nil {
+		if v := r.released[i]; v != nil {
 			r.settled(v)
-			hostfn.Guard(v.free)
+			func() {
+				defer func() { failed = cmp.Or(failed, recover()) }()
+				hostfn.Guard(v.free)
+			}()
 		}
 	}
 	r.released = nil
+	if failed != nil {
+		panic(failed)
+	}
 }
