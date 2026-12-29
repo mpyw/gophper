@@ -55,6 +55,7 @@ type guestCalls struct {
 	fnResume     func(context.Context, wasi.Module, int32, uint32, int32) int32
 	fnTake       func(context.Context, wasi.Module, uint32, int32) int32
 	objRelease   func(context.Context, int64)
+	fnCollect    func(context.Context) int32
 }
 
 // newGuestCalls takes them from what the host packages export.
@@ -103,6 +104,7 @@ func newGuestCalls(x wasi.Exports) *guestCalls {
 		fnResume:     guestCall[func(context.Context, wasi.Module, int32, uint32, int32) int32](x, "fn_resume"),
 		fnTake:       guestCall[func(context.Context, wasi.Module, uint32, int32) int32](x, "fn_take"),
 		objRelease:   guestCall[func(context.Context, int64)](x, "obj_release"),
+		fnCollect:    guestCall[func(context.Context) int32](x, "fn_collect"),
 	}
 }
 
@@ -268,6 +270,10 @@ func (h *guestImports) Fn_call(m *base.Module, l0 int32, l1 int32, l2 int32, l3 
 
 func (h *guestImports) Fn_resume(m *base.Module, l0 int32, l1 int32, l2 int32) int32 {
 	return h.fnResume(h.ctx, guestModule{m}, l0, uint32(l1), l2)
+}
+
+func (h *guestImports) Fn_collect(m *base.Module) int32 {
+	return h.fnCollect(h.ctx)
 }
 
 func (h *guestImports) Fn_take(m *base.Module, l0 int32, l1 int32) int32 {

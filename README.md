@@ -196,7 +196,7 @@ class NotFound extends RuntimeException {}
 | --- | --- |
 | `Func(name, fn)` | A function. `fn` is `func([ctx,] args...) ([T,] [error])`. |
 | `Class[T](name)` | A class whose objects are `*T`. See the next table. |
-| `Interface[T](name)` | An interface. `Adapt` lets PHP classes implement it for Go. |
+| `Interface[T](name)` | An interface. `Adapt` lets PHP classes implement it for Go. Its result must hold the object. |
 | `Enum[T](name)` | A backed enum for a named string or integer type |
 | `Exception(name)` | An exception class with a message. `Match` ties it to Go errors. |
 | `Const(name, value)` | A constant |
@@ -211,8 +211,8 @@ class NotFound extends RuntimeException {}
 | Properties | `Fields(names...)`, `WritableFields(names...)`, `Property(name, get).Set(set)` |
 | A parent, interfaces, constants | `Extends`, `Implements`, `Const` |
 | Subclasses in PHP | `Open()`. A class is `final` otherwise. |
-| `clone`, `serialize` | `Clone(fn)`, `Serialize(to, from)`. Both throw otherwise. |
-| A cleanup | `OnRelease(fn)`. It runs once PHP lets go of the object, at the end of the request at the latest. |
+| `clone`, `serialize` | `Clone(fn)`, `Serialize(to, from)`. Both throw otherwise. PHP cannot clone exceptions. |
+| A cleanup | `OnRelease(fn)`. It runs once PHP lets go of the object, at the end of the request at the latest. It does not run for a value that the Go function returns. |
 
 #### Parameters
 

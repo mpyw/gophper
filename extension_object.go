@@ -92,8 +92,7 @@ func (s *codecScope) object(t reflect.Type, class *classBound) *codec {
 			if err != nil {
 				return err
 			}
-			// Go has the value, so PHP may let go of the object.
-			c.run.giveBackHandle(id)
+			c.run.releaseHandle(o, id, given)
 			p := o.pointer(t)
 			if !p.IsValid() {
 				return &codecMismatch{want: class.name, given: given}
@@ -143,7 +142,7 @@ func (s *codecScope) iface(t reflect.Type, class *classBound) *codec {
 					return err
 				}
 				if p := g.pointer(t); p.IsValid() {
-					c.run.giveBackHandle(id)
+					c.run.releaseHandle(g, id, given)
 					v.Set(p)
 					return nil
 				}
@@ -299,7 +298,7 @@ func codecDate(r *wireReader) time.Time {
 func codecDecodeGo(c *conversion, r *wireReader) (*goValue, handleReturn, string, error) {
 	r.tag()
 	number := int64(r.u64())
-	id, class := handleReturn{r.u64(), new(uint32(1))}, r.str()
+	id, class := handleOnce(r.u64()), r.str()
 	r.tag() // the traits
 	v, err := c.run.value(number)
 	return v, id, class, err

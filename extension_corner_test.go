@@ -134,7 +134,7 @@ func extensionCornerCheck(t *testing.T, args []string) {
 		{`preg_replace("/#\\d+/", "#n", capture(fn () => var_dump(new Box(1))))`, "\"object(Box)#n (1) {\\n  [\\\"v\\\"]=>\\n  int(1)\\n}\\n\""},
 		{`print_r(new Sub("x"), true)`, `"Sub Object\n(\n    [extra] => 1\n    [v] => x\n)\n"`},
 		{`var_export(new Box([1]), true)`, `"\\Box::__set_state(array(\n   'v' => \n  array (\n    0 => 1,\n  ),\n))"`},
-		{`get_object_vars(new Sub(2))`, `{"extra":1,"v":2}`},
+		{`get_object_vars(new Sub(2))`, `{"v":2,"extra":1}`},
 		{`$v = []; foreach (new Sub(2) as $k => $x) { $v[$k] = $x; } return $v`, `{"v":2,"extra":1}`},
 		{`$a = new Box(1); $b = $a; return [$a == $b, $a === $b, in_array($a, [$b], true)]`, `[true,true,true]`},
 		{`(string) new Box . strlen(new Box)`, `"box3"`},

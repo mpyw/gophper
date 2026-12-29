@@ -12,7 +12,6 @@ import (
 	"reflect"
 	"slices"
 	"sync"
-	"weak"
 
 	"github.com/mpyw/gophper/internal/hostfn"
 )
@@ -42,18 +41,15 @@ type extensionRun struct {
 	//
 	//declscope:private
 	pointers map[any]*goValue
-	handles  map[uint64]weak.Pointer[phpHandle]
-	// adapted finds the object behind what Interface.Adapt made.
-	//
-	//declscope:private
-	adapted map[any]*Object
-	// returned are numbers to give back with the next message.
-	returned []handleReturn
+	handles  handleTable
 
-	// released waits for Idle. Only the guest's goroutine uses it.
+	// released waits for Idle, and releasing finds them as pointers does.
+	// Only the guest's goroutine uses these.
 	//
 	//declscope:private
 	released []*goValue
+	//declscope:private
+	releasing map[any]*goValue
 }
 
 var _ hostfn.Host = (*extensionRun)(nil)
@@ -87,12 +83,7 @@ func (r *extensionRun) adapt(o *Object, c *classBound) (reflect.Value, error) {
 		o.adapted = map[*classBound]reflect.Value{}
 	}
 	o.adapted[c] = v
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.adapted == nil {
-		r.adapted = map[any]*Object{}
-	}
-	r.adapted[v.Interface()] = o
+	r.adaptHandle(o.handle, v.Interface())
 	return v, nil
 }
 
@@ -103,9 +94,17 @@ func (r *extensionRun) adaptedObject(v reflect.Value) *Object {
 	if !v.Comparable() {
 		return nil
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.adapted[v.Interface()]
+	for _, o := range r.adaptedHandles(v.Interface()) {
+		o.mu.Lock()
+		for _, have := range o.adapted {
+			if have.Interface() == v.Interface() {
+				o.mu.Unlock()
+				return o
+			}
+		}
+		o.mu.Unlock()
+	}
+	return nil
 }
 
 // register gives v its number. It returns the value that PHP has already
@@ -117,6 +116,15 @@ func (r *extensionRun) register(v *goValue) (*goValue, error) {
 				return nil, fmt.Errorf("the Go function returned a %s that has an object already", v.ptr.Type())
 			}
 			return have, nil
+		}
+		// PHP let go of the object while Go functions ran, and one of them
+		// gives the value back. OnRelease has not run, and must not run now.
+		if old := r.releasing[v.ptr.Interface()]; old != nil {
+			r.released[old.waiting] = nil
+			r.settled(old)
+			if !v.fresh {
+				v = old
+			}
 		}
 	}
 	if r.values == nil {
@@ -130,6 +138,27 @@ func (r *extensionRun) register(v *goValue) (*goValue, error) {
 	r.values[v.id] = v
 	v.chain(func(_ *classBound, p reflect.Value) { r.pointers[p.Interface()] = v })
 	return v, nil
+}
+
+// queue has Idle free v.
+func (r *extensionRun) queue(v *goValue) {
+	v.waiting = len(r.released)
+	r.released = append(r.released, v)
+	v.chain(func(_ *classBound, p reflect.Value) {
+		if r.releasing == nil {
+			r.releasing = map[any]*goValue{}
+		}
+		r.releasing[p.Interface()] = v
+	})
+}
+
+// settled undoes the part of queue that finds v.
+func (r *extensionRun) settled(v *goValue) {
+	v.chain(func(_ *classBound, p reflect.Value) {
+		if r.releasing[p.Interface()] == v {
+			delete(r.releasing, p.Interface())
+		}
+	})
 }
 
 // forget drops v from the tables.
@@ -171,12 +200,7 @@ func (m *runMessage) Bytes() []byte {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	head := &wireWriter{b: []byte{m.kind}}
-	head.u32(uint32(len(r.returned)))
-	for _, h := range r.returned {
-		head.u64(h.id)
-		head.u32(*h.count)
-	}
-	r.returned = nil
+	r.handles.list(head)
 	for _, ref := range m.refs {
 		v, err := r.register(ref.value)
 		if err != nil {
@@ -303,29 +327,41 @@ func (r *extensionRun) RequestStart() {
 func (r *extensionRun) RequestEnd() {
 	r.mu.Lock()
 	left := slices.SortedFunc(maps.Values(r.values), func(a, b *goValue) int { return cmp.Compare(a.id, b.id) })
-	r.values, r.pointers, r.handles, r.adapted, r.returned = nil, nil, nil, nil, nil
+	r.values, r.pointers, r.handles = nil, nil, handleTable{}
 	r.generation++
 	r.mu.Unlock()
-	r.released = append(r.released, left...)
+	for _, v := range left {
+		r.queue(v)
+	}
 	r.Idle()
 }
 
-// Release implements hostfn.Host. The pointer gets a new object from here
-// on, even before OnRelease has run.
+// Release implements hostfn.Host.
 func (r *extensionRun) Release(handle int64) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if v := r.values[handle]; v != nil {
 		r.forget(v)
-		r.released = append(r.released, v)
+		r.queue(v)
 	}
 }
 
+// Leaving implements hostfn.Host.
+func (r *extensionRun) Leaving() { r.releaseBorrowedHandles() }
+
+// Collect implements hostfn.Host. PHP asks when it uses much memory, which
+// Go's garbage collector cannot see.
+func (r *extensionRun) Collect() []byte { return r.collectHandles() }
+
 // Idle implements hostfn.Host.
 func (r *extensionRun) Idle() {
-	for len(r.released) > 0 {
-		v := r.released[0]
-		r.released = r.released[1:]
-		hostfn.Guard(v.free)
+	for i := 0; i < len(r.released); i++ {
+		v := r.released[i]
+		r.released[i] = nil // It runs once, even if it panics.
+		if v != nil {
+			r.settled(v)
+			hostfn.Guard(v.free)
+		}
 	}
+	r.released = nil
 }

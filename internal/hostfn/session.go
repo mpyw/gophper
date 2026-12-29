@@ -62,8 +62,14 @@ type Host interface {
 	// Release tells that PHP let go of the Go value with this number.
 	// Functions may be running.
 	Release(handle int64)
+	// Leaving runs as the outermost function has ended, before its last
+	// message is encoded.
+	Leaving()
 	// Idle runs once no function does, after a call or a Release.
 	Idle()
+	// Collect returns the list of values that Go has no use for any more.
+	// Functions may be running.
+	Collect() []byte
 }
 
 // Session is the host side of one PHP instance.
@@ -348,6 +354,7 @@ func Export(b wasi.Exports, from func(context.Context) *Session) {
 	b["fn_resume"] = x.resume
 	b["fn_take"] = x.take
 	b["obj_release"] = x.release
+	b["fn_collect"] = x.collect
 }
 
 type exports struct {
@@ -407,6 +414,9 @@ func (x exports) resume(ctx context.Context, m wasi.Module, depth int32, ptr uin
 
 // send makes m the pending message.
 func (s *Session) send(m Message, asking bool) {
+	if len(s.calls) == 0 {
+		s.host.Leaving()
+	}
 	s.pending, s.asking, s.sent = m.Bytes(), asking, m
 	if len(s.calls) == 0 {
 		s.host.Idle()
@@ -430,6 +440,15 @@ func (x exports) release(ctx context.Context, handle int64) {
 	if len(s.calls) == 0 {
 		s.host.Idle()
 	}
+}
+
+// collect makes the list pending, and returns its length. PHP asks while no
+// message is.
+func (x exports) collect(ctx context.Context) int32 {
+	s := x.from(ctx)
+	s.sent = nil // It would keep what it names.
+	s.pending = s.host.Collect()
+	return int32(len(s.pending))
 }
 
 // take copies the pending message, and forgets it.

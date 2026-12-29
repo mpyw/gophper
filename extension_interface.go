@@ -39,7 +39,8 @@ func (i *Interface[T]) Extends(names ...string) *Interface[T] {
 }
 
 // Adapt lets PHP code implement the interface. fn returns a T that calls the
-// object. It runs once for an object, and its result must be comparable.
+// object. It runs once for an object, and its result must be comparable. The
+// result must hold the object, or PHP does not get the object back for it.
 func (i *Interface[T]) Adapt(fn func(*Object) T) *Interface[T] {
 	i.d.ext.define()
 	i.d.adapt = reflect.ValueOf(fn)

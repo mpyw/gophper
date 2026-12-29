@@ -147,7 +147,7 @@ func codecSkip(c *conversion, r *wireReader) string {
 		if kind == wireKindDate {
 			codecDate(r)
 		}
-		c.run.giveBackHandle(handleReturn{id, new(uint32(1))})
+		c.run.giveBackHandle(handleOnce(id))
 		if kind == wireKindResource {
 			return "resource"
 		}
@@ -156,7 +156,7 @@ func codecSkip(c *conversion, r *wireReader) string {
 		r.u64()
 		id, class := r.u64(), r.str()
 		r.tag() // the traits
-		c.run.giveBackHandle(handleReturn{id, new(uint32(1))})
+		c.run.giveBackHandle(handleOnce(id))
 		return class
 	case wireEnum:
 		class := c.set.bound[r.u32()]
@@ -606,11 +606,11 @@ func codecDecodeAny(c *conversion, r *wireReader) (any, error) {
 		}
 		return v.object, nil
 	case wireGo:
-		v, id, _, err := codecDecodeGo(c, r)
+		v, id, class, err := codecDecodeGo(c, r)
 		if err != nil {
 			return nil, err
 		}
-		c.run.giveBackHandle(id)
+		c.run.releaseHandle(v, id, class)
 		return v.ptr.Interface(), nil
 	case wireEnum:
 		v, err := codecDecodeEnum(c, r)

@@ -28,7 +28,12 @@ func (h *testHost) RequestEnd()             {}
 func (h *testHost) Release(handle int64) {
 	h.log = append(h.log, fmt.Sprint("release ", handle))
 }
-func (h *testHost) Idle() { h.log = append(h.log, "idle") }
+func (h *testHost) Leaving() { h.log = append(h.log, "leaving") }
+func (h *testHost) Idle()    { h.log = append(h.log, "idle") }
+func (h *testHost) Collect() []byte {
+	h.log = append(h.log, "collect")
+	return []byte("list")
+}
 func (h *testHost) Call(ctx context.Context, id int32, args []byte) Message {
 	return testMessage(h.fns[id](ctx, string(args)))
 }
@@ -250,5 +255,27 @@ func TestSessionClose(t *testing.T) {
 	g.s.Close()
 	if s := <-got; s != "error: "+ErrExiting.Error() {
 		t.Error(s)
+	}
+}
+
+// PHP asks what it gets back while a function runs, and between calls.
+func TestSessionCollect(t *testing.T) {
+	h := &testHost{}
+	h.fns = []func(context.Context, string) string{
+		func(ctx context.Context, _ string) string { return testAsk(ctx, "ask") },
+	}
+	g := newTestGuest(t, h, context.Background(), nil)
+	collect := func() string {
+		n := g.x.collect(context.Background())
+		g.x.take(context.Background(), g.m, 512, n)
+		b, _ := g.m.Read(512, uint32(n))
+		return string(b)
+	}
+	g.serve = func(*testGuest, string) string { return collect() }
+	if got := collect() + "," + g.run(0, ""); got != "list,list" {
+		t.Errorf("got %s", got)
+	}
+	if got := strings.Join(h.log, " "); got != "collect collect leaving idle" {
+		t.Errorf("the host saw %s", got)
 	}
 }

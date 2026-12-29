@@ -20,6 +20,8 @@ type goValue struct {
 	// fresh means that the object is being made: another one for the same
 	// pointer is an error.
 	fresh bool
+	// waiting is the place in extensionRun.released.
+	waiting int
 
 	closure *goClosure
 	iter    *goIterator

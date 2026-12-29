@@ -3,7 +3,9 @@
 package gophper
 
 import (
+	"hash/maphash"
 	"runtime"
+	"slices"
 	"weak"
 )
 
@@ -16,23 +18,67 @@ type phpHandle struct {
 	//declscope:private
 	generation uint64
 	id         uint64
-	// count is how often PHP sent it, which is what it gets back.
-	//
 	//declscope:private
-	count  *uint32
+	state  *handleState
 	object *Object
+}
+
+// handleState is what outlives a phpHandle, to give the number back.
+type handleState struct {
+	// count is how often PHP sent the value, which is what it gets back.
+	count uint32
+	// adapted are the buckets of handleTable.adapted that have it.
+	adapted  []uint64
+	returned bool
 }
 
 // handleReturn is how often to give a number back.
 //
 //declscope:shared
 type handleReturn struct {
-	id    uint64
-	count *uint32
+	//declscope:private
+	id uint64
+	//declscope:private
+	state *handleState
 }
 
-// object is receive for an object that stands for a Go value. Its handle
-// keeps what a PHP subclass has added.
+// handleOnce is for a number that came once.
+//
+//declscope:shared
+func handleOnce(id uint64) handleReturn { return handleReturn{id, &handleState{count: 1}} }
+
+type handleEntry struct {
+	handle weak.Pointer[phpHandle]
+	state  *handleState
+}
+
+// handleTable is the values that Go holds. It keeps none of them reachable:
+// Go's garbage collector decides when PHP gets one back. The lock of
+// extensionRun guards it.
+//
+//declscope:shared // a field of extensionRun
+type handleTable struct {
+	//declscope:private
+	live map[uint64]handleEntry
+	// adapted finds the object behind what Interface.Adapt made, by the hash
+	// of that.
+	//
+	//declscope:private
+	adapted map[uint64][]weak.Pointer[phpHandle]
+	// returned are to give back with the next message.
+	//
+	//declscope:private
+	returned []handleReturn
+	// borrowed are to give back when no Go function runs any more.
+	//
+	//declscope:private
+	borrowed []handleReturn
+}
+
+var handleSeed = maphash.MakeSeed()
+
+// handleObject returns the object that stands for v. Its handle keeps what
+// a PHP subclass has added.
 //
 //declscope:shared
 func (r *extensionRun) handleObject(v *goValue, id handleReturn, class string) *Object {
@@ -49,17 +95,17 @@ func (r *extensionRun) receiveHandle(id uint64, class string) *phpHandle {
 func (r *extensionRun) holdHandle(id uint64, class string, value *goValue) *phpHandle {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if h := r.handles[id].Value(); h != nil {
-		*h.count++
+	if h := r.handles.live[id].handle.Value(); h != nil {
+		h.state.count++
 		return h
 	}
-	h := &phpHandle{run: r, generation: r.generation, id: id, count: new(uint32(1))}
+	h := &phpHandle{run: r, generation: r.generation, id: id, state: &handleState{count: 1}}
 	h.object = &Object{class: class, handle: h, value: value}
-	if r.handles == nil {
-		r.handles = map[uint64]weak.Pointer[phpHandle]{}
+	if r.handles.live == nil {
+		r.handles.live = map[uint64]handleEntry{}
 	}
-	r.handles[id] = weak.Make(h)
-	runtime.AddCleanup(h, r.giveBackHandle, handleReturn{id, h.count})
+	r.handles.live[id] = handleEntry{weak.Make(h), h.state}
+	runtime.AddCleanup(h, r.giveBackHandle, handleReturn{id, h.state})
 	return h
 }
 
@@ -67,12 +113,87 @@ func (r *extensionRun) holdHandle(id uint64, class string, value *goValue) *phpH
 //
 //declscope:shared
 func (r *extensionRun) giveBackHandle(h handleReturn) {
-	if h.id == 0 {
-		return // It was $this.
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.returned = append(r.returned, h)
+	r.handles.giveBack(h)
+}
+
+func (t *handleTable) giveBack(h handleReturn) {
+	if h.id == 0 || h.state.returned {
+		return // It was $this, or a sweep was faster than the cleanup.
+	}
+	h.state.returned = true
+	t.returned = append(t.returned, h)
+	if t.live[h.id].state == h.state {
+		delete(t.live, h.id)
+	}
+	for _, hash := range h.state.adapted {
+		if t.adapted[hash] == nil {
+			continue // The request of h is over.
+		}
+		t.adapted[hash] = slices.DeleteFunc(t.adapted[hash], func(p weak.Pointer[phpHandle]) bool { return p.Value() == nil })
+		if len(t.adapted[hash]) == 0 {
+			delete(t.adapted, hash)
+		}
+	}
+}
+
+// releaseHandle gives back the object that stands for v, as Go has the value.
+// But an object of a PHP subclass has more, which would be lost if the
+// running Go functions return v.
+//
+//declscope:shared
+func (r *extensionRun) releaseHandle(v *goValue, id handleReturn, class string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if id.id == 0 || class == v.class.name {
+		r.handles.giveBack(id)
+		return
+	}
+	r.handles.borrowed = append(r.handles.borrowed, id)
+}
+
+// releaseBorrowedHandles gives back what releaseHandle kept.
+//
+//declscope:shared
+func (r *extensionRun) releaseBorrowedHandles() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, h := range r.handles.borrowed {
+		r.handles.giveBack(h)
+	}
+	r.handles.borrowed = nil
+}
+
+// collectHandles finds the values that Go is done with, and returns the list
+// of what PHP gets back.
+//
+//declscope:shared
+func (r *extensionRun) collectHandles() []byte {
+	runtime.GC()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	// The cleanups may take a while to run.
+	for id, e := range r.handles.live {
+		if e.handle.Value() == nil {
+			r.handles.giveBack(handleReturn{id, e.state})
+		}
+	}
+	w := &wireWriter{}
+	r.handles.list(w)
+	return w.b
+}
+
+// list writes what PHP gets back, once.
+//
+//declscope:shared
+func (t *handleTable) list(w *wireWriter) {
+	w.u32(uint32(len(t.returned)))
+	for _, h := range t.returned {
+		w.u64(h.id)
+		w.u32(h.state.count)
+	}
+	t.returned = nil
 }
 
 // currentHandle reports whether h is of the request being served.
@@ -82,4 +203,34 @@ func (r *extensionRun) currentHandle(h *phpHandle) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return h.run == r && h.generation == r.generation
+}
+
+// adaptHandle remembers that v was made of the object that h is for.
+//
+//declscope:shared
+func (r *extensionRun) adaptHandle(h *phpHandle, v any) {
+	hash := maphash.Comparable(handleSeed, v)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.handles.adapted == nil {
+		r.handles.adapted = map[uint64][]weak.Pointer[phpHandle]{}
+	}
+	r.handles.adapted[hash] = append(r.handles.adapted[hash], weak.Make(h))
+	h.state.adapted = append(h.state.adapted, hash)
+}
+
+// adaptedHandles returns the objects that v may have been made of.
+//
+//declscope:shared
+func (r *extensionRun) adaptedHandles(v any) []*Object {
+	hash := maphash.Comparable(handleSeed, v)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var list []*Object
+	for _, p := range r.handles.adapted[hash] {
+		if h := p.Value(); h != nil {
+			list = append(list, h.object)
+		}
+	}
+	return list
 }

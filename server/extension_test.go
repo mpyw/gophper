@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -266,3 +267,80 @@ func TestExtensionFastCGI(t *testing.T) {
 	}
 	extensionEventually(t, "3 released", func() bool { return released.Load() == 3 })
 }
+
+// PHP saves the session after everything else. What its handler gives Go must
+// not reach the next request of the worker.
+func TestExtensionSessionHandler(t *testing.T) {
+	for name, mode := range extensionModes {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var released atomic.Int64
+			ext := gophper.NewExtension("app")
+			counter := ext.Class[extensionCounter]("Counter").Open().OnRelease(func(*extensionCounter) { released.Add(1) })
+			counter.Constructor(func() *extensionCounter { return &extensionCounter{} })
+			counter.Method("inc", func(c *extensionCounter) int { c.n++; return c.n })
+			ext.Enum[extensionUnit]("Unit").Case("A", "a").Case("B", "b")
+			ext.Func("unit", func(u extensionUnit) string { return string(u) }).Params("u = Unit::B")
+			ext.Func("take", func(any) {}).Params("v")
+			ext.Func("run", func(f func() (any, error)) (any, error) { return f() }).Params("f")
+			const start = `ob_start(); class D { function __destruct() { %s } }
+				ini_set("session.use_cookies", 0);
+				session_set_save_handler(fn ($p, $n) => true, fn () => true, fn ($i) => "", function ($i, $d) { %s; return true; }, fn ($i) => true, fn ($m) => 0);
+				session_id("abc"); session_start(); $_SESSION["a"] = 1; ob_end_clean(); echo "s";`
+			h := extensionHandler(t, map[string]string{
+				"ok.php": `class M extends Counter { public $k = 1; } $m = new M; $m->inc(); $a = [];
+					for ($i = 0; $i < 3000; $i++) $a[] = (object) ["i" => $i];
+					echo "ok ", $m->inc(), unit(), run(fn () => 7), json_encode($a[2999]);`,
+				"take.php":  fmt.Sprintf(start, "", `take(new D)`),
+				"dtor.php":  fmt.Sprintf(start, `take(new D2); unit();`, `take(new D)`) + ` class D2 { function __destruct() { unit(); } }`,
+				"many.php":  fmt.Sprintf(start, `run(fn () => unit());`, `for ($i = 0; $i < 3000; $i++) { $l[] = new ArrayObject; } take($l); take(new Counter); unit()`),
+				"throw.php": fmt.Sprintf(start, "", `take(new D); throw new Exception("no")`),
+			}, func(c *server.PHPConfig) { mode(c); c.Concurrency = 1 }, ext)
+			counters := int64(0)
+			for range 3 {
+				for _, script := range []string{"take", "dtor", "many", "throw"} {
+					if code, body := extensionGet(context.Background(), h, "/"+script+".php"); !strings.HasPrefix(body, "s") || code != 200 {
+						t.Errorf("%s: %d %q", script, code, body)
+					}
+					if code, body := extensionGet(context.Background(), h, "/ok.php"); code != 200 || body != `ok 2b7{"i":2999}` {
+						t.Errorf("after %s: %d %q", script, code, body)
+					}
+					counters++
+				}
+				counters++ // the one of many.php
+			}
+			extensionEventually(t, "all released", func() bool { return released.Load() == counters })
+		})
+	}
+}
+
+type (
+	extensionShape       interface{ Area() int }
+	extensionShapeObject struct{ o *gophper.Object }
+)
+
+func (extensionShapeObject) Area() int { return 1 }
+
+// Go's garbage collector may find the objects of a request long after it,
+// while the worker serves another.
+func TestExtensionLateCleanup(t *testing.T) {
+	ext := gophper.NewExtension("app")
+	shape := ext.Interface[extensionShape]("Shape").Adapt(func(o *gophper.Object) extensionShape { return extensionShapeObject{o} })
+	shape.Method("area", extensionShape.Area)
+	ext.Func("area", func(s extensionShape) extensionShape { return s }).Params("s")
+	ext.Func("gc", runtime.GC)
+	h := extensionHandler(t, map[string]string{
+		"make.php": `class C implements Shape { function area(): int { return 1; } } $l = []; for ($i = 0; $i < 200; $i++) { $l[] = area(new C); } echo count($l);`,
+		"gc.php":   `gc(); class C implements Shape { function area(): int { return 1; } } $c = new C; gc(); echo area($c) === $c ? "same" : "another";`,
+	}, func(c *server.PHPConfig) { c.Concurrency = 1 }, ext)
+	for range 20 {
+		if code, body := extensionGet(context.Background(), h, "/make.php"); code != 200 || body != "200" {
+			t.Fatalf("%d %q", code, body)
+		}
+		if code, body := extensionGet(context.Background(), h, "/gc.php"); code != 200 || body != "same" {
+			t.Fatalf("%d %q", code, body)
+		}
+	}
+}
+
+type extensionUnit string

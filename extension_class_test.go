@@ -254,7 +254,7 @@ func TestExtensionInheritance(t *testing.T) {
 		{`admin_level(new Base("b"))`, `TypeError: admin_level(): Argument #1 ($a) must be of type Admin, Base given`},
 		{`$a = new Admin("a"); $a->level = 4; return $a`, `{"name":"a","level":4}`},
 		{`$s = new Sub("s"); return [$s->hello(), $s->name, $s->own, $s->level, $s->extra, base_back($s) === $s]`, `["sub admin s 5","s","o",5,[1],true]`},
-		{`new Sub("s")`, `{"extra":[1],"own":"o","name":"s","level":5}`},
+		{`new Sub("s")`, `{"name":"s","level":5,"extra":[1],"own":"o"}`},
 		{`(new Lazy)->hello()`, `Error: The object of class Lazy is not ready, because its constructor failed or was not called`},
 		{`base_name(new Lazy)`, `Error: The object of class Lazy is not ready, because its constructor failed or was not called`},
 		{`(new Lazy)->name`, `Error: The object of class Lazy is not ready, because its constructor failed or was not called`},

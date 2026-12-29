@@ -255,6 +255,9 @@ func (c *Class[T]) Serialize[P any](to func(*T) (P, error), from func(P) (*T, er
 // OnRelease sets a function that runs once for each object that PHP lets go
 // of, at the end of the request at the latest. It cannot call PHP. A value
 // that many requests share gets a call for each: do not close it here.
+//
+// While a Go function runs, it waits. If the function returns the value,
+// PHP has it again, and OnRelease runs when PHP lets go of that.
 func (c *Class[T]) OnRelease(fn func(*T)) *Class[T] {
 	c.d.ext.define()
 	c.d.release = reflect.ValueOf(fn)

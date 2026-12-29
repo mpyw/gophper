@@ -415,12 +415,15 @@ func TestExtensionClassErr(t *testing.T) {
 			e.Interface[ExtensionShape]("I").Extends("J")
 			e.Interface[extensionSealed]("J").Extends("I")
 		},
-		"enum E: string is a type of Go itself":                       func(e *gophper.Extension) { e.Enum[string]("E") },
-		"case B: the case at":                                         func(e *gophper.Extension) { e.Enum[extensionSuit]("E").Case("A", "x").Case("B", "x") },
-		"case A: the case at":                                         func(e *gophper.Extension) { e.Enum[extensionSuit]("E").Case("A", "x").Case("A", "y") },
-		"case class: not a name":                                      func(e *gophper.Extension) { e.Enum[extensionSuit]("E").Case("class", "x") },
-		"constant A: defined at":                                      func(e *gophper.Extension) { e.Enum[extensionSuit]("E").Case("A", "x").Const("A", 1) },
-		"method cases: PHP gives every enum":                          func(e *gophper.Extension) { e.Enum[extensionSuit]("E").Method("cases", func(extensionSuit) {}) },
+		"enum E: string is a type of Go itself": func(e *gophper.Extension) { e.Enum[string]("E") },
+		"case B: the case at":                   func(e *gophper.Extension) { e.Enum[extensionSuit]("E").Case("A", "x").Case("B", "x") },
+		"case A: the case at":                   func(e *gophper.Extension) { e.Enum[extensionSuit]("E").Case("A", "x").Case("A", "y") },
+		"case class: not a name":                func(e *gophper.Extension) { e.Enum[extensionSuit]("E").Case("class", "x") },
+		"constant A: defined at":                func(e *gophper.Extension) { e.Enum[extensionSuit]("E").Case("A", "x").Const("A", 1) },
+		"method cases: PHP gives every enum":    func(e *gophper.Extension) { e.Enum[extensionSuit]("E").Method("cases", func(extensionSuit) {}) },
+		"class X: PHP cannot clone an exception, so Clone does nothing": func(e *gophper.Extension) {
+			e.Class[extensionCloneErr]("X").Extends("Exception").Clone(func(x *extensionCloneErr) (*extensionCloneErr, error) { return x, nil })
+		},
 		"class X: it extends itself":                                  func(e *gophper.Extension) { e.Exception("X").Extends("Y"); e.Exception("Y").Extends("X") },
 		"the last result of func(int) int must be an error":           func(e *gophper.Extension) { e.Func("f", func(func(int) int) {}).Params("f") },
 		"returns more than a value and an error":                      func(e *gophper.Extension) { e.Func("f", func(func() (int, int, error)) {}).Params("f") },
@@ -474,3 +477,7 @@ func TestExtensionClassErrInPHP(t *testing.T) {
 		}
 	}
 }
+
+type extensionCloneErr struct{ s string }
+
+func (e *extensionCloneErr) Error() string { return e.s }

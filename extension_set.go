@@ -233,6 +233,9 @@ func (l *setLinker) order() {
 			l.fail(c.where, c.what(), "it extends %s, so *%s must be an error", root.classDef.parent, c.t)
 			c.throwable = false
 		}
+		if c.clone.IsValid() {
+			l.fail(c.where, c.what(), "PHP cannot clone an exception, so Clone does nothing")
+		}
 	}
 	for _, c := range l.bound {
 		if c.kind == classKindInterface {
