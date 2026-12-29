@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://mpyw.github.io/gophper/latest/serve/">
       
       
-        <link rel="prev" href="../build/">
+        <link rel="prev" href="../command/">
       
       
         <link rel="next" href="../fcgi/">
@@ -347,14 +347,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../usage-as-a-library/" class="md-nav__link">
+      <a href="../use-as-a-go-library/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Usage: As a Library
+    Use as a Go library
   
 
     
@@ -374,14 +374,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../usage-as-a-tool/" class="md-nav__link">
+      <a href="../use-as-a-command/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Usage: As a Tool
+    Use as a command
   
 
     
@@ -401,14 +401,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../documentation/" class="md-nav__link">
+      <a href="../reference/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Documentation
+    Reference
   
 
     
@@ -448,7 +448,7 @@
   <span class="md-ellipsis">
     
   
-    Extensions in Go
+    Go API
   
 
     
@@ -464,11 +464,39 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Extensions in Go
+    Go API
   
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Engine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -624,7 +652,7 @@
   <span class="md-ellipsis">
     
   
-    Errors
+    Errors and exceptions
   
 
     
@@ -680,91 +708,7 @@
   <span class="md-ellipsis">
     
   
-    In production
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-          
-        
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
-        
-          
-          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Go library
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_7">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Go library
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../engine/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Engine
+    Servers and tests
   
 
     
@@ -802,10 +746,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
         
           
-          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
             
   
   
@@ -823,8 +767,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_8">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -866,34 +810,6 @@
                 
   
   
-  
-  
-    <li class="md-nav__item">
-      <a href="../build/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    One executable
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
     
   
   
@@ -905,6 +821,24 @@
       
         
       
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    gophper serve
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
       
       <a href="./" class="md-nav__link md-nav__link--active">
         
@@ -922,6 +856,69 @@
   
 
       </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#routing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Routing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Options
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#laravel-and-similar-apps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Laravel and similar apps
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#behind-a-web-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Behind a web server
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
       
     </li>
   
@@ -984,6 +981,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../build/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    gophper build
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1008,17 +1033,17 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_9" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_8" >
         
           
-          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
             
   
   
   <span class="md-ellipsis">
     
   
-    PHP
+    Compatibility
   
 
     
@@ -1029,12 +1054,12 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_9">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
             <span class="md-nav__icon md-icon"></span>
             
   
-    PHP
+    Compatibility
   
 
           </label>
@@ -1054,7 +1079,7 @@
   <span class="md-ellipsis">
     
   
-    What works in PHP
+    PHP features
   
 
     
@@ -1082,7 +1107,7 @@
   <span class="md-ellipsis">
     
   
-    PHP packages
+    Tested PHP packages
   
 
     
@@ -1232,6 +1257,58 @@
     
   
   
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#routing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Routing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Options
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#laravel-and-similar-apps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Laravel and similar apps
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#behind-a-web-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Behind a web server
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
 </nav>
                   </div>
                 </div>
@@ -1256,6 +1333,7 @@
 <p>Workers serve the requests, as php-fpm's children do.
 Each is a long-lived PHP instance that serves one request at a time.
 PHP resets its state between them.</p>
+<h2 id="routing">Routing<a class="headerlink" href="#routing" title="Permanent link">&para;</a></h2>
 <p>Requests are routed like Caddy's <code>php_server</code>:</p>
 <table>
 <thead>
@@ -1287,6 +1365,7 @@ PHP resets its state between them.</p>
 </tr>
 </tbody>
 </table>
+<h2 id="options">Options<a class="headerlink" href="#options" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
@@ -1343,16 +1422,18 @@ PHP resets its state between them.</p>
 Beyond 1 MiB, it waits in a file in the system's temporary directory.
 With <code>--max-body 0</code>, that file can grow without limit.</p>
 </div>
+<p><a href="../server-options/">Options for serve and fcgi</a> lists the rest.</p>
+<h2 id="laravel-and-similar-apps">Laravel and similar apps<a class="headerlink" href="#laravel-and-similar-apps" title="Permanent link">&para;</a></h2>
 <p>For a Laravel-style layout, run from the project directory.
 <code>--mount</code> defaults to the current directory, so PHP reaches <code>vendor/</code> and <code>storage/</code> outside <code>public/</code>.
 <a href="https://github.com/mpyw/gophper/tree/main/examples"><code>examples/todos</code></a> is a Laravel 13 app that runs this way.</p>
+<h2 id="behind-a-web-server">Behind a web server<a class="headerlink" href="#behind-a-web-server" title="Permanent link">&para;</a></h2>
 <div class="admonition tip">
 <p class="admonition-title">Tip</p>
 <p>For HTTP/3, compression or several sites in one server, put a web server in front.
 Caddy's <code>reverse_proxy</code> can point at <code>gophper serve</code>.
 Caddy's <code>php_fastcgi</code> and nginx's <code>fastcgi_pass</code> can point at <code>gophper fcgi</code>.</p>
 </div>
-<p><a href="../server-options/">Options for serve and fcgi</a> lists the rest.</p>
 
 
 
@@ -1388,7 +1469,7 @@ Caddy's <code>php_fastcgi</code> and nginx's <code>fastcgi_pass</code> can point
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../build/" class="md-footer__link md-footer__link--prev" aria-label="Previous: One executable">
+          <a href="../command/" class="md-footer__link md-footer__link--prev" aria-label="Previous: The gophper command">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -1398,7 +1479,7 @@ Caddy's <code>php_fastcgi</code> and nginx's <code>fastcgi_pass</code> can point
                 Previous
               </span>
               <div class="md-ellipsis">
-                One executable
+                The gophper command
               </div>
             </div>
           </a>

@@ -21,10 +21,6 @@
          <lastmod>2026-12-29</lastmod>
     </url>
     <url>
-         <loc>https://mpyw.github.io/gophper/latest/documentation/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
          <loc>https://mpyw.github.io/gophper/latest/engine/</loc>
          <lastmod>2026-12-29</lastmod>
     </url>
@@ -77,6 +73,10 @@
          <lastmod>2026-12-29</lastmod>
     </url>
     <url>
+         <loc>https://mpyw.github.io/gophper/latest/reference/</loc>
+         <lastmod>2026-12-29</lastmod>
+    </url>
+    <url>
          <loc>https://mpyw.github.io/gophper/latest/serve/</loc>
          <lastmod>2026-12-29</lastmod>
     </url>
@@ -89,11 +89,11 @@
          <lastmod>2026-12-29</lastmod>
     </url>
     <url>
-         <loc>https://mpyw.github.io/gophper/latest/usage-as-a-library/</loc>
+         <loc>https://mpyw.github.io/gophper/latest/use-as-a-command/</loc>
          <lastmod>2026-12-29</lastmod>
     </url>
     <url>
-         <loc>https://mpyw.github.io/gophper/latest/usage-as-a-tool/</loc>
+         <loc>https://mpyw.github.io/gophper/latest/use-as-a-go-library/</loc>
          <lastmod>2026-12-29</lastmod>
     </url>
     <url>

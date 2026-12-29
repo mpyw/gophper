@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://mpyw.github.io/gophper/latest/extensions/">
       
       
-        <link rel="prev" href="../documentation/">
+        <link rel="prev" href="../engine/">
       
       
         <link rel="next" href="../functions/">
@@ -347,14 +347,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../usage-as-a-library/" class="md-nav__link">
+      <a href="../use-as-a-go-library/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Usage: As a Library
+    Use as a Go library
   
 
     
@@ -374,14 +374,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../usage-as-a-tool/" class="md-nav__link">
+      <a href="../use-as-a-command/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Usage: As a Tool
+    Use as a command
   
 
     
@@ -401,14 +401,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../documentation/" class="md-nav__link">
+      <a href="../reference/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Documentation
+    Reference
   
 
     
@@ -448,7 +448,7 @@
   <span class="md-ellipsis">
     
   
-    Extensions in Go
+    Go API
   
 
     
@@ -464,11 +464,39 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Extensions in Go
+    Go API
   
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Engine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -548,10 +576,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#what-an-extension-holds" class="md-nav__link">
+  <a href="#what-you-can-define" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What an extension holds
+        What you can define
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
       
     </span>
   </a>
@@ -693,7 +732,7 @@
   <span class="md-ellipsis">
     
   
-    Errors
+    Errors and exceptions
   
 
     
@@ -749,7 +788,7 @@
   <span class="md-ellipsis">
     
   
-    In production
+    Servers and tests
   
 
     
@@ -797,7 +836,7 @@
   <span class="md-ellipsis">
     
   
-    Go library
+    Command line
   
 
     
@@ -810,90 +849,6 @@
         
         <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_7">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Go library
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../engine/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Engine
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-          
-        
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_8" >
-        
-          
-          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Command line
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_8">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -918,34 +873,6 @@
     
   
     The gophper command
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../build/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    One executable
   
 
     
@@ -1043,6 +970,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../build/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    gophper build
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1067,17 +1022,17 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_9" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_8" >
         
           
-          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
             
   
   
   <span class="md-ellipsis">
     
   
-    PHP
+    Compatibility
   
 
     
@@ -1088,12 +1043,12 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_9">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
             <span class="md-nav__icon md-icon"></span>
             
   
-    PHP
+    Compatibility
   
 
           </label>
@@ -1113,7 +1068,7 @@
   <span class="md-ellipsis">
     
   
-    What works in PHP
+    PHP features
   
 
     
@@ -1141,7 +1096,7 @@
   <span class="md-ellipsis">
     
   
-    PHP packages
+    Tested PHP packages
   
 
     
@@ -1309,10 +1264,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#what-an-extension-holds" class="md-nav__link">
+  <a href="#what-you-can-define" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What an extension holds
+        What you can define
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
       
     </span>
   </a>
@@ -1388,7 +1354,7 @@ Their PHP signatures come from the Go types. Reflection and IDEs see real types,
 </tr>
 <tr>
 <td>Run</td>
-<td>Pass it in <code>Options.Extensions</code>, or in <code>PHPConfig.Extensions</code> for <a href="../production/#an-http-server">an HTTP server</a>.</td>
+<td>Pass it in <code>Options.Extensions</code>, or in <code>PHPConfig.Extensions</code> for <a href="../production/#extensions-in-a-server">an HTTP server</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -1397,7 +1363,7 @@ Their PHP signatures come from the Go types. Reflection and IDEs see real types,
 <p>The first run that uses an <code>Extension</code> fixes it. A definition after that panics.
 Any number of runs and requests may then share it.</p>
 </div>
-<h2 id="what-an-extension-holds">What an extension holds<a class="headerlink" href="#what-an-extension-holds" title="Permanent link">&para;</a></h2>
+<h2 id="what-you-can-define">What you can define<a class="headerlink" href="#what-you-can-define" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
@@ -1431,7 +1397,7 @@ Any number of runs and requests may then share it.</p>
 <td>A constant: a scalar or an array</td>
 </tr>
 <tr>
-<td><a href="../types/#a-type-of-your-own"><code>Convert(to, from)</code></a></td>
+<td><a href="../types/#custom-types"><code>Convert(to, from)</code></a></td>
 <td>How another Go type appears in PHP</td>
 </tr>
 <tr>
@@ -1451,6 +1417,45 @@ A name may have a namespace, as in <code>"MyApp\\Account"</code>.</p>
 </div>
 <p>Extensions passed together share their classes, interfaces and enums, in any order.
 Only <code>Convert</code> stays within its own extension.</p>
+<h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Not available</th>
+<th>Use instead</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Extending a built-in class that is no exception</td>
+<td>Hold its object in a <code>*gophper.Object</code></td>
+</tr>
+<tr>
+<td><code>__get</code>, <code>__set</code>, <code>__call</code> and other magic methods</td>
+<td><code>Property</code> and <code>Method</code>, which have types</td>
+</tr>
+<tr>
+<td>Static properties</td>
+<td>Static methods and Go variables</td>
+</tr>
+<tr>
+<td>Abstract classes, traits</td>
+<td><a href="../interfaces/">Interfaces</a></td>
+</tr>
+<tr>
+<td>Intersection types, such as <code>A&amp;B</code></td>
+<td><code>*gophper.Object</code>, checked in Go</td>
+</tr>
+<tr>
+<td>Resources other than streams</td>
+<td>Objects of a class</td>
+</tr>
+<tr>
+<td><code>new</code> in a default value</td>
+<td><code>null</code>, filled in by Go</td>
+</tr>
+</tbody>
+</table>
 
 
 
@@ -1486,7 +1491,7 @@ Only <code>Convert</code> stays within its own extension.</p>
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../documentation/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Documentation">
+          <a href="../engine/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Engine">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -1496,7 +1501,7 @@ Only <code>Convert</code> stays within its own extension.</p>
                 Previous
               </span>
               <div class="md-ellipsis">
-                Documentation
+                Engine
               </div>
             </div>
           </a>
