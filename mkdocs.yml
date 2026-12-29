@@ -105,3 +105,10 @@ markdown_extensions:
   - pymdownx.superfences
   - pymdownx.highlight:
       anchor_linenums: true
+      # Without startinline, Pygments colors only PHP that comes after <?php, and
+      # the examples leave that out.
+      extend_pygments_lang:
+        - name: php
+          lang: php
+          options:
+            startinline: true
