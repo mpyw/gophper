@@ -178,13 +178,7 @@ func (t *Sockets) block(intr <-chan struct{}, es []*socketEntry, fds []unix.Poll
 
 	all := append(fds[:len(fds):len(fds)], unix.PollFd{Fd: int32(w.r), Events: unix.POLLIN})
 	for {
-		timeout := -1
-		if !until.IsZero() {
-			// Rounded up, so that it does not spin through the last one.
-			ms := (time.Until(until) + time.Millisecond - 1) / time.Millisecond
-			timeout = int(min(max(ms, 0), 1<<30))
-		}
-		n, err := unix.Poll(all, timeout)
+		n, err := unix.Poll(all, socketPollTimeout(until))
 		switch {
 		case errors.Is(err, unix.EINTR):
 			continue
@@ -210,6 +204,23 @@ func (t *Sockets) block(intr <-chan struct{}, es []*socketEntry, fds []unix.Poll
 		}
 		return 0
 	}
+}
+
+// socketPollMax limits one poll(2). The Go runtime can miss a thread in a
+// system call when it stops the world, and looks again only after a minute.
+// Every goroutine waits until then, unless the call returns. It is rare, but
+// a busy server meets it within minutes, with Go 1.26.8 and 1.27.5 at least.
+const socketPollMax = 100 * time.Millisecond
+
+// socketPollTimeout is the timeout of one poll(2), in milliseconds, of a wait
+// that ends at until, or never if that is zero.
+func socketPollTimeout(until time.Time) int {
+	d := socketPollMax
+	if !until.IsZero() {
+		d = min(max(time.Until(until), 0), d)
+	}
+	// Rounded up, so that it does not spin through the last one.
+	return int((d + time.Millisecond - 1) / time.Millisecond)
 }
 
 // socketRetry says how attempt waits between two tries.

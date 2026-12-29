@@ -1093,3 +1093,22 @@ func TestSocketNativeRelativeName(t *testing.T) {
 		}
 	}
 }
+
+// A longer poll(2) can keep the Go runtime from stopping the world.
+func TestSocketPollTimeout(t *testing.T) {
+	now := time.Now()
+	for _, tt := range []struct {
+		name     string
+		until    time.Time
+		min, max int
+	}{
+		{"no end", time.Time{}, 100, 100},
+		{"far", now.Add(time.Hour), 100, 100},
+		{"near", now.Add(50 * time.Millisecond), 1, 50},
+		{"past", now.Add(-time.Second), 0, 0},
+	} {
+		if got := socketPollTimeout(tt.until); got < tt.min || got > tt.max {
+			t.Errorf("%s: %d ms, want %d to %d", tt.name, got, tt.min, tt.max)
+		}
+	}
+}
