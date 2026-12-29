@@ -154,9 +154,9 @@ func TestProcessWaitAndKill(t *testing.T) {
 	p := newProcessTable(run, true, "")
 	m := newProcessMemory(t)
 	x := processExports{from: func(context.Context) *Processes { return p }}
-	const statusPtr = 64
+	const statusPtr, usagePtr = 64, 72
 
-	if got := x.wait(ctx, m, -1, 1, statusPtr); got != -wasi.ECHILD {
+	if got := x.wait(ctx, m, -1, 1, statusPtr, usagePtr); got != -wasi.ECHILD {
 		t.Errorf("wait without children: %d, want -ECHILD", got)
 	}
 	if got := x.kill(ctx, 99999, 15); got != wasi.ESRCH {
@@ -167,7 +167,7 @@ func TestProcessWaitAndKill(t *testing.T) {
 	if errno != 0 {
 		t.Fatalf("spawn: errno %d", errno)
 	}
-	if got := x.wait(ctx, m, pid, 1, statusPtr); got != 0 {
+	if got := x.wait(ctx, m, pid, 1, statusPtr, usagePtr); got != 0 {
 		t.Errorf("wait with WNOHANG on a running child: %d, want 0", got)
 	}
 	// A wait for one child is not satisfied by another one that has exited.
@@ -175,13 +175,28 @@ func TestProcessWaitAndKill(t *testing.T) {
 	if errno != 0 {
 		t.Fatalf("spawn: errno %d", errno)
 	}
-	if got := x.wait(ctx, m, quick, 0, statusPtr); got != quick {
+	// Kept, it is there for the next wait.
+	if got := x.wait(ctx, m, quick, processWaitKeep, statusPtr, usagePtr); got != quick {
+		t.Fatalf("a wait that keeps the child: %d, want %d", got, quick)
+	}
+	if got := x.wait(ctx, m, quick, 0, statusPtr, usagePtr); got != quick {
 		t.Fatalf("wait for the quick child: %d, want %d", got, quick)
 	}
 	if st, _ := m.Memory().ReadUint32Le(statusPtr); st != 4<<8 {
 		t.Errorf("status %#x, want 4<<8", st)
 	}
-	if got := x.wait(ctx, m, pid, 1, statusPtr); got != 0 {
+	for i, name := range []string{"user time", "system time", "peak memory"} {
+		lo, _ := m.Memory().ReadUint32Le(usagePtr + uint32(i)*8)
+		hi, _ := m.Memory().ReadUint32Le(usagePtr + uint32(i)*8 + 4)
+		v := uint64(hi)<<32 | uint64(lo)
+		if v > 1<<40 || name == "peak memory" && v == 0 {
+			t.Errorf("%s = %d", name, v)
+		}
+	}
+	if got := x.wait(ctx, m, quick, 0, statusPtr, usagePtr); got != -wasi.ECHILD {
+		t.Errorf("wait for a reaped child: %d, want -ECHILD", got)
+	}
+	if got := x.wait(ctx, m, pid, 1, statusPtr, usagePtr); got != 0 {
 		t.Errorf("wait with WNOHANG on a running child: %d, want 0", got)
 	}
 	for _, tt := range []struct {
@@ -211,7 +226,7 @@ func TestProcessWaitAndKill(t *testing.T) {
 	if got := x.kill(ctx, pid, 15); got != 0 {
 		t.Errorf("kill of an exited child: %d, want 0", got)
 	}
-	if got := x.wait(ctx, m, pid, 0, statusPtr); got != pid {
+	if got := x.wait(ctx, m, pid, 0, statusPtr, usagePtr); got != pid {
 		t.Fatalf("wait: %d, want %d", got, pid)
 	}
 	if st, _ := m.Memory().ReadUint32Le(statusPtr); st != 9 {
@@ -223,13 +238,13 @@ func TestProcessWaitAndKill(t *testing.T) {
 		t.Fatalf("spawn: errno %d", errno)
 	}
 	close(run.intr)
-	if got := x.wait(ctx, m, -1, 0, statusPtr); got != -wasi.EINTR {
+	if got := x.wait(ctx, m, -1, 0, statusPtr, usagePtr); got != -wasi.EINTR {
 		t.Errorf("interrupted wait: %d, want -EINTR", got)
 	}
 	run.intr = make(chan struct{})
 	p.run = run
 	cancel()
-	if got := x.wait(ctx, m, -1, 0, statusPtr); got != -wasi.EIO {
+	if got := x.wait(ctx, m, -1, 0, statusPtr, usagePtr); got != -wasi.EIO {
 		t.Errorf("wait after the run: %d, want -EIO", got)
 	}
 	for cpid := range p.children {

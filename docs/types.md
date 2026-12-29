@@ -21,8 +21,7 @@
 | No result, or only an `error` | | `void` |
 
 > [!WARNING]
-> `int` has 32 bits, because PHP runs as a 32-bit program here. `PHP_INT_MAX` is 2147483647.
-> A Go integer outside that range throws a `ValueError`. Return a `string` or a `float64` for one.
+> A `uint64` above `PHP_INT_MAX` throws a `ValueError`. Return a `string` or a `float64` for one.
 
 A type that is not in the table, such as `chan int`, is a mistake that `Err` reports.
 

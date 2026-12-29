@@ -312,10 +312,10 @@ func TestExtensionValues(t *testing.T) {
 	ext.Func("nil_map", func() map[string]int { return nil })
 	ext.Func("inf", func() []float64 { return []float64{math.Inf(1), math.MaxFloat64, math.Copysign(0, -1)} })
 	ext.Func("union", func(v any) any { return v }).Params("int|float|null $v").Returns("int|float|string|null")
-	ext.Func("big_int", func() int { return 1 << 31 })
-	ext.Func("big_uint", func() uint32 { return math.MaxUint32 })
-	ext.Func("big_key", func() map[int64]int { return map[int64]int{math.MinInt32 - 1: 0} })
-	ext.Func("ints", func() []int { return []int{math.MinInt32, math.MaxInt32} })
+	ext.Func("big_int", func() int64 { return 1 << 31 })
+	ext.Func("big_uint", func() uint64 { return math.MaxInt64 + 1 })
+	ext.Func("big_key", func() map[int64]int { return map[int64]int{math.MinInt64: 0} })
+	ext.Func("ints", func() []int64 { return []int64{math.MinInt64, math.MaxInt64} })
 	ext.Func("deep", func(n int) any {
 		var v any
 		for range n {
@@ -332,11 +332,11 @@ func TestExtensionValues(t *testing.T) {
 		{`all([])`, `TypeError: all(): Argument #1 ($a)["i8"] must be of type int, none given`},
 		{`[i8(127), i8(-128)]`, `[127,-128]`},
 		{`i8(128)`, `ValueError: i8(): Argument #1 ($v) must be between -128 and 127`},
-		{`u64(PHP_INT_MAX)`, `2147483647`},
-		{`big_int()`, `ValueError: big_int(): Return value: 2147483648 does not fit in a PHP int, which has 32 bits; return a string or a float`},
-		{`big_uint()`, `ValueError: big_uint(): Return value: 4294967295 does not fit in a PHP int, which has 32 bits; return a string or a float`},
-		{`big_key()`, `ValueError: big_key(): Return value: -2147483649 does not fit in a PHP int, which has 32 bits; return a string or a float`},
-		{`[ints()[0], ints()[1]]`, `[-2147483648,2147483647]`},
+		{`u64(PHP_INT_MAX)`, `9223372036854775807`},
+		{`big_int()`, `2147483648`},
+		{`big_uint()`, `ValueError: big_uint(): Return value: 9223372036854775808 does not fit in a PHP int; return a string or a float`},
+		{`big_key()`, `{"-9223372036854775808":0}`},
+		{`[ints()[0], ints()[1]]`, `[-9223372036854775808,9223372036854775807]`},
 		{`[f32(0.5), f64(0.1), f64(1), f64(NAN) != f64(NAN), f64(INF) === INF]`, `[0.5,0.1,1.0,true,true]`},
 		{`bin2hex(bytes("\x00\xff\xfe"))`, `"00fffe"`},
 		{`strlen(bytes(str_repeat("x", 5000000)))`, `5000000`},

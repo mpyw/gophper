@@ -605,7 +605,7 @@ func TestHTTPNetworkAndMemory(t *testing.T) {
 		srv := startHTTPWith(t, func(cfg *server.HTTPConfig) {
 			cfg.Root = root
 			cfg.NoNetwork = tt.noNetwork
-			cfg.MemoryLimit = 96 << 20
+			cfg.MemoryLimit = 160 << 20 // opcache takes 64 MiB of it, and APCu 32
 		})
 		if _, body := httpGet(t, srv.URL+"/net.php"); body != tt.want {
 			t.Errorf("NoNetwork %v: %q, want %q", tt.noNetwork, body, tt.want)

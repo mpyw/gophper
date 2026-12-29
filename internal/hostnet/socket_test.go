@@ -3,862 +3,639 @@ package hostnet
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
-	"io"
 	"io/fs"
-	"net"
-	"os"
+	"runtime"
+	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/mpyw/gophper/internal/wasi"
 )
 
-// Where the harness puts things in guest memory.
-const (
-	socketAddrOff  = 0
-	socketToOff    = 512
-	socketOutOff   = 1024
-	socketLenOff   = 2000
-	socketValueOff = 2048
-	socketBufOff   = 4096
-	socketBufCap   = 32 << 10
-	socketDataOff  = socketBufOff + socketBufCap
-)
+// The tests here hold for both kinds of sockets, on every host.
 
-// The errnos the host's errors become.
-var (
-	socketEADDRINUSE   = errnoFrom(syscall.EADDRINUSE)
-	socketECONNREFUSED = errnoFrom(syscall.ECONNREFUSED)
-)
+// socketSoon is long enough for another goroutine to block in a call.
+const socketSoon = 50 * time.Millisecond
 
-// socketHarness calls the socket host functions as the guest would.
-type socketHarness struct {
-	t   *testing.T
-	m   wasi.Module
-	run *guestRun
-	tab *Sockets
-	x   socketExports
-	ctx context.Context
+// socketLate is long enough for anything that is to happen at all.
+const socketLate = 10 * time.Second
+
+// socketGo runs f in a goroutine and returns where its result arrives.
+func socketGo[T any](f func() T) <-chan T {
+	c := make(chan T, 1)
+	go func() { c <- f() }()
+	return c
 }
 
-func newSocketHarness(t *testing.T) *socketHarness {
+func socketResult[T any](t *testing.T, what string, c <-chan T) T {
 	t.Helper()
-	run := newGuestRun(t)
-	tab := NewSockets(run, func(path string) (string, bool, bool) { return path, true, true }, true)
-	t.Cleanup(tab.Close)
-	return &socketHarness{
-		t:   t,
-		m:   newGuest(t),
-		run: run,
-		tab: tab,
-		x:   socketExports{from: func(context.Context) *Sockets { return tab }},
-		ctx: context.Background(),
+	select {
+	case v := <-c:
+		return v
+	case <-time.After(socketLate):
+		t.Fatalf("%s did not end", what)
+	}
+	panic("unreachable")
+}
+
+func socketStillBlocked[T any](t *testing.T, what string, c <-chan T) {
+	t.Helper()
+	select {
+	case v := <-c:
+		t.Fatalf("%s ended with %v", what, v)
+	case <-time.After(socketSoon):
 	}
 }
 
-func (h *socketHarness) open(fd, kind int32) {
+// listen opens a listener at fd on a free port, and returns its address.
+func (h *socketHarness) listen(fd int32) string {
 	h.t.Helper()
-	if errno := h.x.open(h.ctx, fd, kind); errno != 0 {
-		h.t.Fatalf("open(%d, %d) = %d", fd, kind, errno)
+	h.open(fd, socketTestTCP)
+	if errno := h.bind(fd, "127.0.0.1:0"); errno != 0 {
+		h.t.Fatalf("bind = %d", errno)
 	}
-}
-
-func (h *socketHarness) connect(fd int32, addr string, nonblock int32) int32 {
-	p, n := guestString(h.t, h.m, socketAddrOff, addr)
-	return h.x.connect(h.ctx, h.m, fd, p, n, nonblock)
-}
-
-func (h *socketHarness) bind(fd int32, addr string) int32 {
-	p, n := guestString(h.t, h.m, socketAddrOff, addr)
-	return h.x.bind(h.ctx, h.m, fd, p, n)
-}
-
-func (h *socketHarness) send(fd int32, data, to string, flags int32) int32 {
-	bp, bn := guestString(h.t, h.m, socketDataOff, data)
-	var tp, tn uint32
-	if to != "" {
-		tp, tn = guestString(h.t, h.m, socketToOff, to)
+	if errno := h.x.listen(h.ctx, fd, 16); errno != 0 {
+		h.t.Fatalf("listen = %d", errno)
 	}
-	return h.x.send(h.ctx, h.m, fd, bp, int32(bn), flags, tp, tn)
-}
-
-// recv returns what it read, the sender, and the result.
-func (h *socketHarness) recv(fd, n, flags int32) (string, string, int32) {
-	h.m.Memory().WriteUint32Le(socketLenOff, 0)
-	r := h.x.recv(h.ctx, h.m, fd, socketBufOff, n, flags, socketOutOff, 256, socketLenOff)
-	if r <= 0 {
-		return "", "", r
-	}
-	fromLen, _ := h.m.Memory().ReadUint32Le(socketLenOff)
-	return guestRead(h.t, h.m, socketBufOff, uint32(r)), guestRead(h.t, h.m, socketOutOff, fromLen), r
-}
-
-// recvAll reads until n bytes have arrived.
-func (h *socketHarness) recvAll(fd int32, n int) string {
-	h.t.Helper()
-	var b strings.Builder
-	for b.Len() < n {
-		data, _, r := h.recv(fd, socketBufCap, 0)
-		if r <= 0 {
-			h.t.Fatalf("recv = %d after %d bytes", r, b.Len())
-		}
-		_, _ = b.WriteString(data)
-	}
-	return b.String()
-}
-
-func (h *socketHarness) name(fd, peer int32, capacity uint32) (string, int32) {
-	h.m.Memory().WriteUint32Le(socketLenOff, 0)
-	errno := h.x.name(h.ctx, h.m, fd, peer, socketOutOff, capacity, socketLenOff)
-	n, _ := h.m.Memory().ReadUint32Le(socketLenOff)
-	return guestRead(h.t, h.m, socketOutOff, n), errno
-}
-
-func (h *socketHarness) getopt(fd, opt int32) (int32, int32) {
-	errno := h.x.getopt(h.ctx, h.m, fd, opt, socketValueOff)
-	v, _ := h.m.Memory().ReadUint32Le(socketValueOff)
-	return int32(v), errno
-}
-
-func (h *socketHarness) entry(fd int32) *socketEntry {
-	h.tab.mu.Lock()
-	defer h.tab.mu.Unlock()
-	return h.tab.entries[fd]
-}
-
-// await waits until ready holds for the socket, as a blocking call would.
-func (h *socketHarness) await(fd int32, ready func(e *socketEntry) bool) {
-	h.t.Helper()
-	h.tab.mu.Lock()
-	defer h.tab.mu.Unlock()
-	e := h.tab.entries[fd]
-	if errno := h.tab.wait(func() bool { return ready(e) }, 2*time.Second); errno != 0 {
-		h.t.Fatalf("wait = %d", errno)
-	}
-}
-
-// socketEchoListener answers on each connection with what it reads.
-func socketEchoListener(t *testing.T, network, addr string) net.Listener {
-	t.Helper()
-	l, err := net.Listen(network, addr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = l.Close() })
-	go func() {
-		for {
-			c, err := l.Accept()
-			if err != nil {
-				return
-			}
-			go func() {
-				defer func() { _ = c.Close() }()
-				// The copy ends when either side closes; the client checks what came back.
-				_, _ = io.Copy(c, c)
-			}()
-		}
-	}()
-	return l
-}
-
-// socketEchoPacket answers each datagram with "echo: " and the datagram.
-func socketEchoPacket(t *testing.T) net.PacketConn {
-	t.Helper()
-	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = pc.Close() })
-	go func() {
-		buf := make([]byte, 1500)
-		for {
-			n, from, err := pc.ReadFrom(buf)
-			if err != nil {
-				return
-			}
-			// A lost echo shows as a failed recv in the test.
-			_, _ = pc.WriteTo(append([]byte("echo: "), buf[:n]...), from)
-		}
-	}()
-	return pc
-}
-
-// socketClosedPort returns a local TCP address nothing listens on.
-func socketClosedPort(t *testing.T) string {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := l.Addr().String()
-	if err := l.Close(); err != nil {
-		t.Fatal(err)
+	addr, errno := h.name(fd, 0, 64)
+	if errno != 0 {
+		h.t.Fatalf("name = %d", errno)
 	}
 	return addr
 }
 
-func TestSocketUnknownFD(t *testing.T) {
-	h := newSocketHarness(t)
-	const fd = 99
-	name, nameErr := h.name(fd, 0, 64)
-	_, optErr := h.getopt(fd, socketOptRcvbuf)
-	_, _, recvErr := h.recv(fd, 10, 0)
-	got := map[string]int32{
-		"open":      h.x.open(h.ctx, fd, 9),
-		"connect":   h.connect(fd, "127.0.0.1:1", 0),
-		"bind":      h.bind(fd, "127.0.0.1:0"),
-		"listen":    h.x.listen(h.ctx, fd, 1),
-		"accept":    h.x.accept(h.ctx, fd, 100, 1),
-		"recv":      recvErr,
-		"send":      h.send(fd, "x", "", 0),
-		"shutdown":  h.x.shutdown(h.ctx, fd, 3),
-		"name":      nameErr,
-		"getopt":    optErr,
-		"setopt":    h.x.setopt(h.ctx, fd, socketOptNodelay, 1),
-		"available": h.x.available(h.ctx, fd),
-		"close":     h.x.close(h.ctx, fd),
-	}
-	want := map[string]int32{
-		"open":      wasi.EPROTONOSUPPORT,
-		"connect":   wasi.EBADF,
-		"bind":      wasi.EBADF,
-		"listen":    wasi.EBADF,
-		"accept":    wasi.EINVAL,
-		"recv":      -wasi.EBADF,
-		"send":      -wasi.EBADF,
-		"shutdown":  wasi.EBADF,
-		"name":      wasi.EBADF,
-		"getopt":    wasi.EBADF,
-		"setopt":    wasi.EBADF,
-		"available": -wasi.EBADF,
-		"close":     0,
-	}
-	for k, w := range want {
-		if got[k] != w {
-			t.Errorf("%s = %d, want %d", k, got[k], w)
-		}
-	}
-	if name != "" {
-		t.Errorf("name wrote %q", name)
+// dial connects a new socket at fd.
+func (h *socketHarness) dial(fd int32, addr string) {
+	h.t.Helper()
+	h.open(fd, socketTestTCP)
+	if errno := h.connect(fd, addr, 0); errno != 0 {
+		h.t.Fatalf("connect = %d", errno)
 	}
 }
 
-func TestSocketOptions(t *testing.T) {
-	h := newSocketHarness(t)
-	h.open(1, socketTCP)
-	if v, errno := h.getopt(1, socketOptRcvbuf); errno != 0 || v != 65536 {
-		t.Errorf("default SO_RCVBUF = %d, %d", v, errno)
+// connected makes fds a and b the ends of a TCP connection. listener is a
+// free fd.
+func (h *socketHarness) connected(a, b, listener int32) {
+	h.t.Helper()
+	h.dial(a, h.listen(listener))
+	if errno := h.x.accept(h.ctx, listener, b, 0); errno != 0 {
+		h.t.Fatalf("accept = %d", errno)
 	}
-	for _, opt := range []struct {
-		opt, value int32
+}
+
+func (h *socketHarness) pipe(r, w int32) {
+	h.t.Helper()
+	if errno := h.x.pipeOpen(h.ctx, r, w); errno != 0 {
+		h.t.Fatalf("pipe_open = %d", errno)
+	}
+}
+
+func socketTimeval(d time.Duration) []byte {
+	b := binary.LittleEndian.AppendUint64(nil, uint64(d/time.Second))
+	return binary.LittleEndian.AppendUint64(b, uint64(d%time.Second/time.Microsecond))
+}
+
+// Every host function is exported under the name gophper-wasm imports.
+func TestSocketExports(t *testing.T) {
+	defs := wasi.Exports{}
+	ExportSockets(defs, func(context.Context) *Sockets { return nil })
+	var names []string
+	for name := range defs {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	want := "net_interfaces pipe_open pty_open sock_accept sock_adopt sock_atmark sock_available sock_bind sock_close " +
+		"sock_connect sock_getopt sock_listen sock_name sock_open sock_pair sock_poll sock_recv sock_recvmsg " +
+		"sock_send sock_sendmsg sock_setopt sock_shutdown"
+	if got := strings.Join(names, " "); got != want {
+		t.Errorf("exports:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestSocketOpenRefused(t *testing.T) {
+	h := newSocketHarness(t)
+	if errno := h.x.open(h.ctx, 1, 99, socketTypeStream, 0); errno != wasi.EAFNOSUPPORT {
+		t.Errorf("open an unknown family = %d, want EAFNOSUPPORT", errno)
+	}
+	for _, typ := range []int32{0, 6, 99} {
+		if errno := h.x.open(h.ctx, 1, socketFamilyInet, typ, 0); errno != wasi.EPROTONOSUPPORT {
+			t.Errorf("open type %d = %d, want EPROTONOSUPPORT", typ, errno)
+		}
+	}
+	if errno := h.x.open(h.ctx, 1, socketFamilyInet, socketTypeStream, socketLevelUDP); errno == 0 {
+		t.Error("a stream of UDP opened")
+	}
+}
+
+// A socket tells what it was opened as, in the ABI's numbers.
+func TestSocketIdentity(t *testing.T) {
+	h := newSocketHarness(t)
+	for _, tt := range []struct {
+		kind     socketKindTest
+		protocol int32
 	}{
-		{socketOptNodelay, 1}, {socketOptKeepalive, 1}, {socketOptReuseaddr, 1},
-		{socketOptBroadcast, 1}, {socketOptRcvbuf, 4096}, {socketOptSndbuf, 8192},
+		{socketTestTCP, socketLevelTCP},
+		{socketTestTCP6, socketLevelTCP},
+		{socketTestUDP, socketLevelUDP},
+		{socketTestUDP6, socketLevelUDP},
+		{socketTestUnix, 0},
+		{socketTestUnixgram, 0},
 	} {
-		if errno := h.x.setopt(h.ctx, 1, opt.opt, opt.value); errno != 0 {
-			t.Errorf("setopt(%d) = %d", opt.opt, errno)
+		h.open(1, tt.kind)
+		for opt, want := range map[int32]int32{
+			socketOptDomain: tt.kind.family, socketOptType: tt.kind.typ, socketOptProtocol: tt.protocol, socketOptError: 0,
+		} {
+			if v, errno := h.getoptInt(1, socketLevelSocket, opt); errno != 0 || v != want {
+				t.Errorf("%v: option %d = %d, errno %d, want %d", tt.kind, opt, v, errno, want)
+			}
 		}
-		if v, errno := h.getopt(1, opt.opt); errno != 0 || v != opt.value {
-			t.Errorf("getopt(%d) = %d, %d, want %d", opt.opt, v, errno, opt.value)
-		}
-		if errno := h.x.setopt(h.ctx, 1, opt.opt, 0); errno != 0 {
-			t.Errorf("setopt(%d, 0) = %d", opt.opt, errno)
-		}
-		if v, _ := h.getopt(1, opt.opt); v != 0 {
-			t.Errorf("getopt(%d) after clearing = %d", opt.opt, v)
-		}
-	}
-	if errno := h.x.setopt(h.ctx, 1, 99, 1); errno != wasi.EINVAL {
-		t.Errorf("setopt(unknown) = %d", errno)
-	}
-	if _, errno := h.getopt(1, 99); errno != wasi.EINVAL {
-		t.Errorf("getopt(unknown) = %d", errno)
-	}
-	if v, errno := h.getopt(1, socketOptError); errno != 0 || v != 0 {
-		t.Errorf("SO_ERROR = %d, %d", v, errno)
-	}
-
-	// On a connected socket, the options reach the host's.
-	l := socketEchoListener(t, "tcp", "127.0.0.1:0")
-	if errno := h.connect(1, l.Addr().String(), 0); errno != 0 {
-		t.Fatalf("connect = %d", errno)
-	}
-	for _, opt := range []int32{socketOptNodelay, socketOptKeepalive, socketOptRcvbuf, socketOptSndbuf} {
-		if errno := h.x.setopt(h.ctx, 1, opt, 16384); errno != 0 {
-			t.Errorf("setopt(%d) when connected = %d", opt, errno)
-		}
-	}
-	if v, _ := h.getopt(1, socketOptNodelay); v != 1 {
-		t.Errorf("TCP_NODELAY = %d", v)
+		h.x.close(h.ctx, 1)
 	}
 }
 
-// An accepted socket inherits the listener's options.
-func TestSocketAcceptInheritsOptions(t *testing.T) {
+func TestSocketIPv6(t *testing.T) {
 	h := newSocketHarness(t)
-	h.open(1, socketTCP)
-	h.x.setopt(h.ctx, 1, socketOptNodelay, 1)
-	h.x.setopt(h.ctx, 1, socketOptKeepalive, 1)
-	h.x.setopt(h.ctx, 1, socketOptRcvbuf, 1234)
-	if errno := h.x.listen(h.ctx, 1, 8); errno != 0 {
+	h.open(1, socketTestTCP6)
+	if name, _ := h.name(1, 0, 64); name != "[::]:0" {
+		t.Errorf("name = %q", name)
+	}
+	if errno := h.bind(1, "[::1]:0"); errno != 0 {
+		t.Skipf("no IPv6 here: bind = %d", errno)
+	}
+	if errno := h.x.listen(h.ctx, 1, 1); errno != 0 {
 		t.Fatalf("listen = %d", errno)
 	}
-	if errno := h.x.listen(h.ctx, 1, 8); errno != 0 {
-		t.Errorf("listen again = %d", errno)
-	}
-	if errno := h.x.accept(h.ctx, 1, 2, 1); errno != wasi.EAGAIN {
-		t.Errorf("non-blocking accept with nobody waiting = %d", errno)
-	}
 	addr, _ := h.name(1, 0, 64)
-	c, err := net.Dial("tcp", addr)
-	if err != nil {
-		t.Fatal(err)
+	h.open(2, socketTestTCP6)
+	if errno := h.connect(2, addr, 0); errno != 0 {
+		t.Fatalf("connect to %s = %d", addr, errno)
 	}
-	defer func() { _ = c.Close() }()
-	if errno := h.x.accept(h.ctx, 1, 2, 0); errno != 0 {
-		t.Fatalf("accept = %d", errno)
+	if peer, _ := h.name(2, 1, 64); peer != addr {
+		t.Errorf("peer = %q, want %q", peer, addr)
 	}
-	for opt, want := range map[int32]int32{socketOptNodelay: 1, socketOptKeepalive: 1, socketOptRcvbuf: 1234} {
-		if v, _ := h.getopt(2, opt); v != want {
-			t.Errorf("accepted getopt(%d) = %d, want %d", opt, v, want)
+}
+
+// getsockopt cuts a value to the room there is, and setsockopt refuses one
+// that is too short, too long or outside the memory.
+func TestSocketOptionValues(t *testing.T) {
+	h := newSocketHarness(t)
+	h.open(1, socketTestTCP)
+	linger := append(socketIntValue(1), socketIntValue(7)...)
+	if errno := h.setoptBytes(1, socketLevelSocket, socketOptLinger, linger); errno != 0 {
+		t.Fatalf("SO_LINGER = %d", errno)
+	}
+	if v, errno := h.getoptBytes(1, socketLevelSocket, socketOptLinger); errno != 0 || !bytes.Equal(v, linger) {
+		t.Errorf("SO_LINGER = %v, %d", v, errno)
+	}
+	if errno := h.x.getopt(h.ctx, h.m, 1, socketLevelSocket, socketOptLinger, socketValueOff, 4, socketLenOff); errno != 0 {
+		t.Errorf("getopt with 4 bytes = %d", errno)
+	}
+	if n, _ := h.m.Memory().ReadUint32Le(socketLenOff); n != 4 {
+		t.Errorf("wrote %d bytes, want 4", n)
+	}
+	for _, opt := range []int32{socketOptRcvtimeo, socketOptSndtimeo} {
+		want := socketTimeval(1500 * time.Millisecond)
+		if errno := h.setoptBytes(1, socketLevelSocket, opt, want); errno != 0 {
+			t.Errorf("setopt(%d) = %d", opt, errno)
+		}
+		if v, errno := h.getoptBytes(1, socketLevelSocket, opt); errno != 0 || !bytes.Equal(v, want) {
+			t.Errorf("getopt(%d) = %v, %d", opt, v, errno)
+		}
+		bad := binary.LittleEndian.AppendUint64(make([]byte, 8), 1e6)
+		if errno := h.setoptBytes(1, socketLevelSocket, opt, bad); errno != errnoEDOM {
+			t.Errorf("a million microseconds = %d, want EDOM", errno)
 		}
 	}
-	if peer, _ := h.name(2, 1, 64); peer != c.LocalAddr().String() {
-		t.Errorf("peer = %q, want %q", peer, c.LocalAddr())
+	for _, tt := range []struct {
+		name string
+		got  int32
+		want int32
+	}{
+		{"short linger", h.setoptBytes(1, socketLevelSocket, socketOptLinger, linger[:4]), wasi.EINVAL},
+		{"short timeout", h.setoptBytes(1, socketLevelSocket, socketOptRcvtimeo, linger), wasi.EINVAL},
+		{"no value", h.setoptBytes(1, socketLevelSocket, socketOptKeepalive, nil), wasi.EINVAL},
+		{"too long", h.x.setopt(h.ctx, h.m, 1, socketLevelSocket, socketOptKeepalive, 0, socketOptMax+1), wasi.EINVAL},
+		{"negative length", h.x.setopt(h.ctx, h.m, 1, socketLevelSocket, socketOptKeepalive, 0, -1), wasi.EINVAL},
+		{"outside memory", h.x.setopt(h.ctx, h.m, 1, socketLevelSocket, socketOptKeepalive, 1<<31, 4), errnoEFAULT},
+		{"unknown option", h.setoptInt(1, socketLevelSocket, 9999, 1), errnoENOPROTOOPT},
+		{"unknown level", h.setoptInt(1, 9999, 1, 1), errnoENOPROTOOPT},
+		{"closed fd", h.setoptInt(9, socketLevelSocket, socketOptKeepalive, 1), wasi.EBADF},
+		{"get negative room", h.x.getopt(h.ctx, h.m, 1, socketLevelSocket, socketOptLinger, 0, -1, socketLenOff), wasi.EINVAL},
+		{"get outside memory", h.x.getopt(h.ctx, h.m, 1, socketLevelSocket, socketOptLinger, 1<<31, 8, socketLenOff), errnoEFAULT},
+	} {
+		if tt.got != tt.want {
+			t.Errorf("%s = %d, want %d", tt.name, tt.got, tt.want)
+		}
 	}
-	if _, err := c.Write([]byte("from client")); err != nil {
-		t.Fatal(err)
+	if _, errno := h.getoptBytes(1, socketLevelSocket, 9999); errno != errnoENOPROTOOPT {
+		t.Errorf("get an unknown option = %d", errno)
 	}
-	if got := h.recvAll(2, len("from client")); got != "from client" {
-		t.Errorf("recv = %q", got)
-	}
-	if errno := h.x.accept(h.ctx, 2, 3, 1); errno != wasi.EINVAL {
-		t.Errorf("accept on a connection = %d", errno)
-	}
-}
-
-func TestSocketAcceptAfterListenerFails(t *testing.T) {
-	h := newSocketHarness(t)
-	h.open(1, socketTCP)
-	h.x.listen(h.ctx, 1, 8)
-	// The listener dies under the socket, as on a host error.
-	if err := h.entry(1).listener.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if errno := h.x.accept(h.ctx, 1, 2, 0); errno != wasi.EBADF {
-		t.Errorf("accept = %d, want EBADF", errno)
-	}
-}
-
-func TestSocketConnectStates(t *testing.T) {
-	h := newSocketHarness(t)
-	l := socketEchoListener(t, "tcp", "127.0.0.1:0")
-
-	h.open(1, socketTCP)
-	h.x.listen(h.ctx, 1, 1)
-	if errno := h.connect(1, l.Addr().String(), 0); errno != wasi.EINVAL {
-		t.Errorf("connect on a listener = %d", errno)
-	}
-
-	h.open(2, socketTCP)
-	if errno := h.bind(2, "127.0.0.1:0"); errno != 0 {
-		t.Fatalf("bind = %d", errno)
-	}
-	if local, _ := h.name(2, 0, 64); local != "127.0.0.1:0" {
-		t.Errorf("name before connect = %q", local)
-	}
-	if errno := h.connect(2, l.Addr().String(), 0); errno != 0 {
-		t.Fatalf("connect = %d", errno)
-	}
-	if local, _ := h.name(2, 0, 64); !strings.HasPrefix(local, "127.0.0.1:") || local == "127.0.0.1:0" {
-		t.Errorf("local name = %q", local)
-	}
-	if errno := h.connect(2, l.Addr().String(), 0); errno != wasi.EISCONN {
-		t.Errorf("connect twice = %d", errno)
-	}
-	if errno := h.bind(2, "127.0.0.1:0"); errno != wasi.EINVAL {
-		t.Errorf("bind after connect = %d", errno)
-	}
-	if n := h.send(2, "ping", "", 0); n != 4 {
-		t.Errorf("send = %d", n)
-	}
-	if got := h.recvAll(2, 4); got != "ping" {
-		t.Errorf("echo = %q", got)
-	}
-
-	// While a non-blocking connect is under way.
-	h.open(3, socketTCP)
-	h.tab.mu.Lock()
-	h.tab.entries[3].connecting = true
-	h.tab.mu.Unlock()
-	if errno := h.connect(3, l.Addr().String(), 1); errno != wasi.EALREADY {
-		t.Errorf("connect while connecting = %d", errno)
-	}
-	if n := h.send(3, "x", "", socketMsgDontwait); n != -wasi.EAGAIN {
-		t.Errorf("non-blocking send while connecting = %d", n)
+	if _, errno := h.getoptBytes(9, socketLevelSocket, socketOptLinger); errno != wasi.EBADF {
+		t.Errorf("get of a closed fd = %d", errno)
 	}
 }
 
-func TestSocketNonblockingConnect(t *testing.T) {
+// SO_RCVTIMEO ends a blocking recv and accept with EAGAIN.
+func TestSocketReceiveTimeout(t *testing.T) {
 	h := newSocketHarness(t)
-	l := socketEchoListener(t, "tcp", "127.0.0.1:0")
-	h.open(1, socketTCP)
-	if errno := h.connect(1, l.Addr().String(), 1); errno != wasi.EINPROGRESS {
-		t.Fatalf("connect = %d, want EINPROGRESS", errno)
+	h.connected(1, 2, 3)
+	for _, fd := range []int32{1, 3} {
+		if errno := h.setoptBytes(fd, socketLevelSocket, socketOptRcvtimeo, socketTimeval(socketSoon)); errno != 0 {
+			t.Fatalf("SO_RCVTIMEO = %d", errno)
+		}
 	}
-	// A send waits for the connect to finish.
-	if n := h.send(1, "early", "", 0); n != 5 {
-		t.Errorf("send = %d", n)
+	start := time.Now()
+	if _, _, r := h.recv(1, 10, 0); r != -wasi.EAGAIN {
+		t.Errorf("recv = %d, want -EAGAIN", r)
 	}
-	if got := h.recvAll(1, 5); got != "early" {
-		t.Errorf("echo = %q", got)
+	if d := time.Since(start); d < socketSoon/2 {
+		t.Errorf("recv gave up after %v", d)
 	}
-
-	h.open(2, socketTCP)
-	if errno := h.connect(2, socketClosedPort(t), 1); errno != wasi.EINPROGRESS {
-		t.Fatalf("connect = %d, want EINPROGRESS", errno)
-	}
-	h.await(2, func(e *socketEntry) bool { return !e.connecting })
-	if got := h.x.available(h.ctx, 2); got != 0 {
-		t.Errorf("available = %d", got)
-	}
-	if _, _, r := h.recv(2, 10, 0); r != -socketECONNREFUSED {
-		t.Errorf("recv = %d, want -ECONNREFUSED", r)
-	}
-	if n := h.send(2, "x", "", 0); n != -socketECONNREFUSED {
-		t.Errorf("send = %d, want -ECONNREFUSED", n)
-	}
-	if v, _ := h.getopt(2, socketOptError); v != socketECONNREFUSED {
-		t.Errorf("SO_ERROR = %d, want ECONNREFUSED", v)
-	}
-	if v, _ := h.getopt(2, socketOptError); v != 0 {
-		t.Errorf("SO_ERROR read twice = %d", v)
-	}
-	if _, _, r := h.recv(2, 10, 0); r != -wasi.ENOTCONN {
-		t.Errorf("recv after SO_ERROR = %d, want -ENOTCONN", r)
+	if errno := h.x.accept(h.ctx, 3, 4, 0); errno != wasi.EAGAIN {
+		t.Errorf("accept = %d, want EAGAIN", errno)
 	}
 }
 
-func TestSocketBlockingConnectRefused(t *testing.T) {
+func TestSocketWaitall(t *testing.T) {
 	h := newSocketHarness(t)
-	h.open(1, socketTCP)
-	if errno := h.connect(1, socketClosedPort(t), 0); errno != socketECONNREFUSED {
-		t.Errorf("connect = %d, want ECONNREFUSED", errno)
+	h.connected(1, 2, 3)
+	for _, flags := range []int32{socketMsgWaitall | socketMsgPeek, socketMsgWaitall} {
+		if flags&socketMsgPeek != 0 {
+			h.send(1, "abc", "", 0)
+			f := h.fork()
+			go func() {
+				time.Sleep(socketSoon)
+				f.send(1, "def", "", 0)
+			}()
+		}
+		if got, _, _ := h.recv(2, 6, flags); got != "abcdef" {
+			t.Errorf("recv with flags %#x = %q", flags, got)
+		}
 	}
-	if n := h.send(1, "x", "", 0); n != -wasi.ENOTCONN {
-		t.Errorf("send = %d, want -ENOTCONN", n)
+	// The end of the stream cuts it short.
+	h.send(1, "gh", "", 0)
+	if errno := h.x.shutdown(h.ctx, 1, 2); errno != 0 {
+		t.Fatalf("shutdown = %d", errno)
+	}
+	for _, flags := range []int32{socketMsgWaitall | socketMsgPeek, socketMsgWaitall} {
+		if got, _, _ := h.recv(2, 6, flags); got != "gh" {
+			t.Errorf("recv at the end with flags %#x = %q", flags, got)
+		}
 	}
 }
 
-func TestSocketConnectAfterRunEnds(t *testing.T) {
+// recvmsg tells of a datagram that did not fit, and MSG_TRUNC its length.
+func TestSocketDatagramTruncated(t *testing.T) {
 	h := newSocketHarness(t)
-	l := socketEchoListener(t, "tcp", "127.0.0.1:0")
-	h.run.cancel()
-	h.open(1, socketTCP)
-	if errno := h.connect(1, l.Addr().String(), 0); errno != wasi.EINTR {
-		t.Errorf("connect = %d, want EINTR", errno)
-	}
-}
-
-func TestSocketBlockingCallsWake(t *testing.T) {
-	h := newSocketHarness(t)
-	l := socketEchoListener(t, "tcp", "127.0.0.1:0")
-	h.open(1, socketTCP)
-	h.connect(1, l.Addr().String(), 0)
-	go func() {
-		time.Sleep(20 * time.Millisecond)
-		close(h.run.intr)
-	}()
-	if _, _, r := h.recv(1, 10, 0); r != -wasi.EINTR {
-		t.Errorf("recv on interrupt = %d, want -EINTR", r)
-	}
-	go func() {
-		time.Sleep(20 * time.Millisecond)
-		h.run.cancel()
-	}()
-	h.run.intr = make(chan struct{})
-	if _, _, r := h.recv(1, 10, 0); r != -wasi.EIO {
-		t.Errorf("recv once the run is over = %d, want -EIO", r)
-	}
-}
-
-func TestSocketBindAndListen(t *testing.T) {
-	h := newSocketHarness(t)
-
-	h.open(1, socketUDP)
+	h.open(1, socketTestUDP)
 	if errno := h.bind(1, "127.0.0.1:0"); errno != 0 {
 		t.Fatalf("bind = %d", errno)
 	}
-	addr, _ := h.name(1, 0, 64)
-	if errno := h.bind(1, "127.0.0.1:0"); errno != wasi.EINVAL {
-		t.Errorf("bind twice = %d", errno)
+	self, _ := h.name(1, 0, 64)
+	for _, tt := range []struct{ flags, want int32 }{{0, 4}, {socketMsgTrunc, 10}} {
+		if n := h.send(1, "0123456789", self, 0); n != 10 {
+			t.Fatalf("send = %d", n)
+		}
+		r := h.recvmsg(1, 4, 0, tt.flags)
+		if r.n != tt.want || r.data != "0123" || r.flags&socketMsgTrunc == 0 || r.from != self {
+			t.Errorf("recvmsg with flags %#x = %+v", tt.flags, r)
+		}
 	}
-	if errno := h.x.listen(h.ctx, 1, 1); errno != wasi.ENOTSUP {
-		t.Errorf("listen on UDP = %d", errno)
+	if n := h.send(1, "0123", self, 0); n != 4 {
+		t.Fatalf("send = %d", n)
 	}
-	h.open(2, socketUDP)
-	if errno := h.bind(2, addr); errno != socketEADDRINUSE {
-		t.Errorf("bind to %s in use = %d, want EADDRINUSE", addr, errno)
-	}
-
-	h.open(3, socketUnix)
-	if errno := h.x.listen(h.ctx, 3, 1); errno != wasi.EINVAL {
-		t.Errorf("listen on an unbound Unix socket = %d", errno)
-	}
-	if name, errno := h.name(3, 0, 64); errno != 0 || name != "" {
-		t.Errorf("name of an unbound Unix socket = %q, %d", name, errno)
-	}
-
-	// A TCP socket listens on its bound address, and fails as the host does.
-	h.open(4, socketTCP)
-	h.x.listen(h.ctx, 4, 1)
-	taken, _ := h.name(4, 0, 64)
-	h.open(5, socketTCP)
-	h.bind(5, taken)
-	if errno := h.x.listen(h.ctx, 5, 1); errno != socketEADDRINUSE {
-		t.Errorf("listen on %s in use = %d, want EADDRINUSE", taken, errno)
+	if r := h.recvmsg(1, 4, 0, 0); r.n != 4 || r.flags != 0 {
+		t.Errorf("recvmsg of all = %+v", r)
 	}
 }
 
-func TestSocketName(t *testing.T) {
-	h := newSocketHarness(t)
-	h.open(1, socketTCP)
-	if name, _ := h.name(1, 0, 64); name != "0.0.0.0:0" {
-		t.Errorf("unbound TCP name = %q", name)
+// socketMessage is what recvmsg returned.
+type socketMessage struct {
+	n       int32
+	data    string
+	from    string
+	control []byte
+	flags   int32
+}
+
+const socketControlOff, socketFlagsOff = socketBufOff + socketBufCap/2, 2004
+
+// recvmsg receives up to n bytes, and up to room bytes of control messages.
+func (h *socketHarness) recvmsg(fd, n int32, room uint32, flags int32) socketMessage {
+	mem := h.m.Memory()
+	mem.WriteUint32Le(socketLenOff, 0)
+	const ctlLenOff = socketFlagsOff + 4
+	r := h.x.recvmsg(h.ctx, h.m, fd, socketBufOff, n, flags, socketOutOff, 256, socketLenOff, socketControlOff, room, ctlLenOff, socketFlagsOff)
+	if r < 0 {
+		return socketMessage{n: r}
 	}
-	if _, errno := h.name(1, 1, 64); errno != wasi.ENOTCONN {
-		t.Errorf("peer of an unconnected socket = %d", errno)
-	}
-	h.open(2, socketUDP)
-	if name, _ := h.name(2, 0, 64); name != "0.0.0.0:0" {
-		t.Errorf("unbound UDP name = %q", name)
-	}
-	// The name is cut to fit.
-	h.bind(1, "127.0.0.1:8080")
-	if name, _ := h.name(1, 0, 5); name != "127.0" {
-		t.Errorf("cut name = %q", name)
-	}
-	// Without a place for the length, nothing is written.
-	h.m.Memory().WriteString(socketOutOff, "untouched")
-	if errno := h.x.name(h.ctx, h.m, 1, 0, socketOutOff, 64, 0); errno != 0 || guestRead(t, h.m, socketOutOff, 9) != "untouched" {
-		t.Errorf("name without a length = %d", errno)
+	fromLen, _ := mem.ReadUint32Le(socketLenOff)
+	ctlLen, _ := mem.ReadUint32Le(ctlLenOff)
+	got, _ := mem.ReadUint32Le(socketFlagsOff)
+	return socketMessage{
+		n: r, data: guestRead(h.t, h.m, socketBufOff, uint32(min(r, n))), from: guestRead(h.t, h.m, socketOutOff, fromLen),
+		control: []byte(guestRead(h.t, h.m, socketControlOff, ctlLen)), flags: int32(got),
 	}
 }
 
-func TestSocketUDP(t *testing.T) {
-	h := newSocketHarness(t)
-	server := socketEchoPacket(t)
+// sendmsg sends data with control messages.
+func (h *socketHarness) sendmsg(fd int32, data, to string, ctl []byte, flags int32) int32 {
+	bp, bn := guestString(h.t, h.m, socketDataOff, data)
+	tp, tn := guestString(h.t, h.m, socketToOff, to)
+	h.m.Memory().Write(socketControlOff, ctl)
+	return h.x.sendmsg(h.ctx, h.m, fd, bp, int32(bn), flags, tp, tn, socketControlOff, uint32(len(ctl)))
+}
 
-	// Connected: send and recv without addresses.
-	h.open(1, socketUDP)
-	if errno := h.connect(1, server.LocalAddr().String(), 0); errno != 0 {
+func TestSocketMessageErrors(t *testing.T) {
+	h := newSocketHarness(t)
+	if n := h.sendmsg(9, "x", "", nil, 0); n != -wasi.EBADF {
+		t.Errorf("sendmsg on a closed fd = %d", n)
+	}
+	if r := h.recvmsg(9, 1, 0, 0); r.n != -wasi.EBADF {
+		t.Errorf("recvmsg on a closed fd = %d", r.n)
+	}
+	if r := h.x.adopt(h.ctx, 1234, 5); r != -wasi.EBADF {
+		t.Errorf("adopt nothing = %d", r)
+	}
+}
+
+func TestSocketInterfaces(t *testing.T) {
+	h := newSocketHarness(t)
+	n := h.x.interfaces(h.ctx, h.m, socketBufOff, socketBufCap)
+	if n <= 0 {
+		t.Fatalf("interfaces = %d", n)
+	}
+	loopback := false
+	for line := range strings.Lines(guestRead(t, h.m, socketBufOff, uint32(min(n, socketBufCap)))) {
+		f := strings.Split(strings.TrimSuffix(line, "\n"), "\t")
+		if len(f) != 6 {
+			t.Fatalf("line %q", line)
+		}
+		loopback = loopback || slices.Contains(strings.Fields(f[5]), "127.0.0.1/8")
+	}
+	if !loopback {
+		t.Error("no loopback interface")
+	}
+	if got := h.x.interfaces(h.ctx, h.m, socketBufOff, 1); got != n {
+		t.Errorf("with little room = %d, want %d", got, n)
+	}
+	if got := h.x.interfaces(h.ctx, h.m, 1<<31, 1); got != -errnoEFAULT {
+		t.Errorf("outside memory = %d", got)
+	}
+	h.tab.network = false
+	if got := h.x.interfaces(h.ctx, h.m, socketBufOff, socketBufCap); got != 0 {
+		t.Errorf("without the network = %d", got)
+	}
+}
+
+// A pipe reports its end only after every instance closed the write end.
+func TestSocketForkPipeEOF(t *testing.T) {
+	parent := newSocketHarness(t)
+	parent.pipe(1, 2)
+	child := parent.fork()
+	grandchild := child.fork()
+	parent.x.close(parent.ctx, 2)
+	got := socketGo(func() int32 { _, _, r := parent.recv(1, 10, 0); return r })
+	socketStillBlocked(t, "recv with two writers", got)
+	child.x.close(child.ctx, 2)
+	socketStillBlocked(t, "recv with one writer", got)
+	// The end of an instance closes what it has.
+	grandchild.tab.Close()
+	if r := socketResult(t, "recv", got); r != 0 {
+		t.Errorf("recv = %d, want the end", r)
+	}
+	// The other instances still have the read end.
+	if _, _, r := child.recv(1, 10, 0); r != 0 {
+		t.Errorf("recv in the child = %d", r)
+	}
+}
+
+// Closing in one instance leaves a call blocked in another alone. Both read
+// what the other has not.
+func TestSocketForkCloseWhileBlocked(t *testing.T) {
+	parent := newSocketHarness(t)
+	parent.connected(1, 2, 3)
+	child := parent.fork()
+	got := socketGo(func() string { s, _, _ := parent.recv(1, 10, 0); return s })
+	polled := socketGo(func() int32 { _, n := socketPoll(child, []int32{1}, []int32{socketPollIn}, -1); return n })
+	third := child.fork()
+	third.x.close(third.ctx, 1)
+	third.x.close(third.ctx, 2)
+	socketStillBlocked(t, "recv", got)
+	if n := parent.fork().send(2, "hello", "", 0); n != 5 {
+		t.Fatalf("send = %d", n)
+	}
+	if s := socketResult(t, "recv", got); s != "hello" {
+		t.Errorf("recv = %q", s)
+	}
+	parent.fork().send(2, "again", "", 0)
+	if n := socketResult(t, "poll", polled); n != 1 {
+		t.Errorf("poll = %d", n)
+	}
+}
+
+// Closing a socket ends the call of the same instance on it.
+func TestSocketForkOwnClose(t *testing.T) {
+	parent := newSocketHarness(t)
+	parent.connected(1, 2, 3)
+	child := parent.fork()
+	parentRecv := socketGo(func() int32 { _, _, r := parent.recv(1, 10, 0); return r })
+	childAccept := socketGo(func() int32 { return child.x.accept(child.ctx, 3, 4, 0) })
+	socketStillBlocked(t, "accept", childAccept)
+	child.tab.Close()
+	if r := socketResult(t, "accept", childAccept); r != wasi.EBADF {
+		t.Errorf("accept = %d, want EBADF", r)
+	}
+	socketStillBlocked(t, "recv in the parent", parentRecv)
+	parent.tab.Close()
+	if r := socketResult(t, "recv", parentRecv); r >= 0 {
+		t.Errorf("recv = %d, want an error", r)
+	}
+}
+
+// An interrupt or the end of a run ends the calls of that instance only.
+func TestSocketForkInterrupts(t *testing.T) {
+	parent := newSocketHarness(t)
+	parent.pipe(1, 2)
+	a, b := parent.fork(), parent.fork()
+	recv := func(h *socketHarness) <-chan int32 {
+		return socketGo(func() int32 { _, _, r := h.recv(1, 10, 0); return r })
+	}
+	gotParent, gotA, gotB := recv(parent), recv(a), recv(b)
+	socketStillBlocked(t, "recv", gotA)
+	close(a.run.intr)
+	if r := socketResult(t, "recv", gotA); r != -wasi.EINTR {
+		t.Errorf("interrupted recv = %d, want -EINTR", r)
+	}
+	b.run.cancel()
+	if r := socketResult(t, "recv", gotB); r != -wasi.EIO {
+		t.Errorf("recv at the end of the run = %d, want -EIO", r)
+	}
+	socketStillBlocked(t, "recv in the parent", gotParent)
+	parent.fork().send(2, "x", "", 0)
+	if r := socketResult(t, "recv", gotParent); r != 1 {
+		t.Errorf("recv = %d", r)
+	}
+}
+
+// Options and shutdown belong to the socket, and names to the instance.
+func TestSocketForkSharesState(t *testing.T) {
+	parent := newSocketHarness(t)
+	parent.connected(1, 2, 3)
+	parent.send(2, "before", "", 0)
+	if n := parent.x.available(parent.ctx, 1); n < 0 {
+		t.Fatalf("available = %d", n)
+	}
+	child := parent.fork()
+	if got := child.recvAll(1, 6); got != "before" {
+		t.Errorf("data from before the fork = %q", got)
+	}
+	if errno := child.setoptBytes(1, socketLevelSocket, socketOptRcvtimeo, socketTimeval(socketSoon)); errno != 0 {
+		t.Fatalf("SO_RCVTIMEO = %d", errno)
+	}
+	if _, _, r := parent.recv(1, 10, 0); r != -wasi.EAGAIN {
+		t.Errorf("recv with the child's timeout = %d", r)
+	}
+	if errno := child.x.shutdown(child.ctx, 1, 2); errno != 0 {
+		t.Fatalf("shutdown = %d", errno)
+	}
+	if n := parent.send(1, "x", "", 0); n != -wasi.EPIPE {
+		t.Errorf("send after the child's shutdown = %d, want -EPIPE", n)
+	}
+	// The same fd is another socket in each.
+	child.x.close(child.ctx, 1)
+	child.open(1, socketTestUDP)
+	if v, _ := parent.getoptInt(1, socketLevelSocket, socketOptType); v != socketTypeStream {
+		t.Errorf("type in the parent = %d", v)
+	}
+	if child.tab.Run() != child.run || child.tab.Descriptor != nil {
+		t.Error("the child has the parent's run or files")
+	}
+}
+
+// A connect under way at the fork ends for both.
+func TestSocketForkWhileConnecting(t *testing.T) {
+	parent := newSocketHarness(t)
+	addr := parent.listen(3)
+	parent.open(1, socketTestTCP)
+	if errno := parent.connect(1, addr, 1); errno != 0 && errno != wasi.EINPROGRESS {
 		t.Fatalf("connect = %d", errno)
 	}
-	if peer, _ := h.name(1, 1, 64); peer != server.LocalAddr().String() {
-		t.Errorf("peer = %q", peer)
+	child := parent.fork()
+	parent.run.cancel()
+	if got, n := socketPoll(child, []int32{1}, []int32{socketPollOut}, 5000); n != 1 || got[0] != socketPollOut {
+		t.Errorf("poll = %v, %d", got, n)
 	}
-	if n := h.send(1, "one", "", 0); n != 3 {
-		t.Errorf("send = %d", n)
-	}
-	h.await(1, func(e *socketEntry) bool { return len(e.packets) > 0 })
-	if n := h.x.available(h.ctx, 1); n != int32(len("echo: one")) {
-		t.Errorf("available = %d", n)
-	}
-	if data, from, _ := h.recv(1, 100, socketMsgPeek); data != "echo: one" || from != server.LocalAddr().String() {
-		t.Errorf("peek = %q from %q", data, from)
-	}
-	if data, _, _ := h.recv(1, 4, 0); data != "echo" {
-		t.Errorf("short recv = %q", data)
-	}
-	if n := h.x.available(h.ctx, 1); n != 0 {
-		t.Errorf("available after recv = %d", n)
-	}
-	if _, _, r := h.recv(1, 100, socketMsgDontwait); r != -wasi.EAGAIN {
-		t.Errorf("non-blocking recv with nothing queued = %d", r)
-	}
-	// sendto on a connected socket: to its peer, from its own port.
-	if n := h.send(1, "again", server.LocalAddr().String(), 0); n != 5 {
-		t.Errorf("sendto the peer = %d", n)
-	}
-	if data, _, _ := h.recv(1, 100, 0); data != "echo: again" {
-		t.Errorf("recv = %q", data)
-	}
-	if n := h.send(1, "x", "127.0.0.1:9", 0); n != -wasi.EISCONN {
-		t.Errorf("sendto another address = %d, want -EISCONN", n)
-	}
-	if e := h.entry(1); e.packet != nil {
-		t.Error("sendto bound a second socket")
-	}
-
-	// Unbound: sendto binds it.
-	h.open(2, socketUDP)
-	if _, _, r := h.recv(2, 100, 0); r != -wasi.ENOTCONN {
-		t.Errorf("recv on an unbound socket = %d", r)
-	}
-	if n := h.send(2, "x", "", 0); n != -wasi.EDESTADDRREQ {
-		t.Errorf("send without a peer = %d", n)
-	}
-	if n := h.send(2, "two", server.LocalAddr().String(), 0); n != 3 {
-		t.Fatalf("sendto = %d", n)
-	}
-	if local, _ := h.name(2, 0, 64); strings.HasSuffix(local, ":0") {
-		t.Errorf("name after sendto = %q", local)
-	}
-	if data, from, _ := h.recv(2, 100, 0); data != "echo: two" || from != server.LocalAddr().String() {
-		t.Errorf("recv = %q from %q", data, from)
-	}
-	if n := h.send(2, "x", "no port", 0); n >= 0 {
-		t.Errorf("sendto a bad address = %d", n)
-	}
-
-	h.open(3, socketUDP)
-	if errno := h.connect(3, "no port", 0); errno == 0 {
-		t.Error("connect to a bad address succeeded")
-	}
-	if errno := h.bind(3, "no port"); errno == 0 {
-		t.Error("bind to a bad address succeeded")
-	}
-
-	// recv returns once the socket is closed under it.
-	go func() {
-		time.Sleep(20 * time.Millisecond)
-		h.tab.mu.Lock()
-		release := h.tab.entries[2].close()
-		h.tab.notify()
-		h.tab.mu.Unlock()
-		release()
-	}()
-	if _, _, r := h.recv(2, 100, 0); r != -wasi.EBADF {
-		t.Errorf("recv on a closed socket = %d", r)
+	if v, _ := child.getoptInt(1, socketLevelSocket, socketOptError); v != 0 {
+		t.Errorf("SO_ERROR = %d", v)
 	}
 }
 
-func TestSocketUnixgram(t *testing.T) {
-	// macOS limits socket paths to 104 bytes, so not under t.TempDir().
-	dir, err := os.MkdirTemp("/tmp", "gophper")
-	if err != nil {
-		t.Skip(err)
+// Workers forked with a listener share its connections: each is accepted
+// once, and a worker that ends leaves the listener to the others.
+func TestSocketForkPrefork(t *testing.T) {
+	parent := newSocketHarness(t)
+	addr := parent.listen(3)
+	const workers, requests = 4, 40
+	done := make(chan int, workers)
+	var children []*socketHarness
+	for range workers {
+		h := parent.fork()
+		children = append(children, h)
+		go func() {
+			served := 0
+			defer func() { done <- served }()
+			for {
+				if errno := h.x.accept(h.ctx, 3, 4, 0); errno != 0 {
+					if errno != wasi.EINTR {
+						t.Errorf("accept = %d", errno)
+					}
+					return
+				}
+				if s, _, _ := h.recv(4, 100, 0); s != "" {
+					h.send(4, "re: "+s, "", 0)
+				}
+				h.x.close(h.ctx, 4)
+				served++
+			}
+		}()
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
-	path := dir + "/s.sock"
-
-	h := newSocketHarness(t)
-	h.open(1, socketUnixgram)
-	if errno := h.bind(1, path); errno != 0 {
-		t.Fatalf("bind = %d", errno)
+	// As a master does, which only waits.
+	parent.x.close(parent.ctx, 3)
+	client := newSocketHarness(t)
+	for i := range requests {
+		if i == requests/2 {
+			close(children[0].run.intr)
+			children[0].tab.Close()
+		}
+		client.dial(1, addr)
+		client.send(1, "hi", "", 0)
+		if s := client.recvAll(1, 6); s != "re: hi" {
+			t.Fatalf("answer %q", s)
+		}
+		if _, _, r := client.recv(1, 10, 0); r != 0 {
+			t.Fatalf("recv after the answer = %d", r)
+		}
+		client.x.close(client.ctx, 1)
 	}
-	h.open(2, socketUnixgram)
-	if errno := h.connect(2, path, 0); errno != 0 {
-		t.Fatalf("connect = %d", errno)
+	for _, h := range children[1:] {
+		close(h.run.intr)
 	}
-	if n := h.send(2, "dgram", "", 0); n != 5 {
-		t.Errorf("send = %d", n)
+	total := 0
+	for range workers {
+		total += socketResult(t, "a worker", done)
 	}
-	if data, _, _ := h.recv(1, 100, 0); data != "dgram" {
-		t.Errorf("recv = %q", data)
+	if total != requests {
+		t.Errorf("%d connections served, want %d", total, requests)
 	}
-	if n := h.send(1, "back", path, 0); n != 4 {
-		t.Errorf("sendto from a bound socket = %d", n)
+	for _, h := range children {
+		h.tab.Close()
 	}
-	if data, _, _ := h.recv(1, 100, 0); data != "back" {
-		t.Errorf("recv = %q", data)
-	}
-	h.open(3, socketUnixgram)
-	if n := h.send(3, "x", path, 0); n != -wasi.ENOTSUP {
-		t.Errorf("sendto from an unbound Unix socket = %d, want -ENOTSUP", n)
-	}
-	if n := h.send(1, "x", dir+"/none.sock", 0); n >= 0 {
-		t.Errorf("sendto nobody = %d", n)
-	}
-}
-
-func TestSocketSendErrors(t *testing.T) {
-	h := newSocketHarness(t)
-	h.open(1, socketTCP)
-	if n := h.send(1, "x", "", 0); n != -wasi.ENOTCONN {
-		t.Errorf("send unconnected = %d", n)
-	}
-	if n := h.x.send(h.ctx, h.m, 1, 1<<16-1, 100, 0, 0, 0); n != -wasi.EINVAL {
-		t.Errorf("send from outside memory = %d", n)
-	}
-	l := socketEchoListener(t, "tcp", "127.0.0.1:0")
-	h.connect(1, l.Addr().String(), 0)
-	if err := h.entry(1).conn.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if n := h.send(1, "x", "", 0); n != -wasi.EPIPE {
-		t.Errorf("send on a closed connection = %d, want -EPIPE", n)
-	}
-}
-
-func TestSocketShutdown(t *testing.T) {
-	h := newSocketHarness(t)
-	h.open(1, socketTCP)
-	if errno := h.x.shutdown(h.ctx, 1, 3); errno != wasi.ENOTCONN {
-		t.Errorf("shutdown unconnected = %d", errno)
-	}
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = l.Close() }()
-	h.connect(1, l.Addr().String(), 0)
-	peer, err := l.Accept()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = peer.Close() }()
-
-	if errno := h.x.shutdown(h.ctx, 1, 2); errno != 0 {
-		t.Fatalf("shutdown(SHUT_WR) = %d", errno)
-	}
-	if b, err := io.ReadAll(peer); err != nil || len(b) != 0 {
-		t.Errorf("peer read %q, %v", b, err)
-	}
-	if n := h.send(1, "x", "", 0); n != -wasi.EPIPE {
-		t.Errorf("send after SHUT_WR = %d, want -EPIPE", n)
-	}
-	if ev := h.entry(1).events(socketPollOut); ev&socketPollOut != 0 {
-		t.Errorf("writable after SHUT_WR: %d", ev)
-	}
-	// Reading still works, until the peer closes.
-	if _, err := peer.Write([]byte("bye")); err != nil {
-		t.Fatal(err)
-	}
-	if err := peer.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if got := h.recvAll(1, 3); got != "bye" {
-		t.Errorf("recv = %q", got)
-	}
-	if _, _, r := h.recv(1, 10, 0); r != 0 {
-		t.Errorf("recv at EOF = %d", r)
-	}
-	// Both directions are closed now. Linux's shutdown(2) still succeeds,
-	// and macOS's reports ENOTCONN.
-	if errno := h.x.shutdown(h.ctx, 1, 1); errno != 0 && errno != wasi.ENOTCONN {
-		t.Errorf("shutdown(SHUT_RD) = %d", errno)
-	}
-
-	// A pipe end has no halves to close.
-	h.x.pipeOpen(h.ctx, 10, 11)
-	if errno := h.x.shutdown(h.ctx, 11, 3); errno != 0 {
-		t.Errorf("shutdown on a pipe = %d", errno)
+	// The last one closed the listener.
+	client.open(1, socketTestTCP)
+	if errno := client.connect(1, addr, 0); errno == 0 {
+		t.Error("the listener is still open")
 	}
 }
 
-func TestSocketPipe(t *testing.T) {
-	h := newSocketHarness(t)
-	if errno := h.x.pipeOpen(h.ctx, 1, 2); errno != 0 {
-		t.Fatalf("pipe_open = %d", errno)
-	}
-	if ev := h.entry(2).events(socketPollIn | socketPollOut); ev != socketPollOut {
-		t.Errorf("write end events = %d", ev)
-	}
-	if _, _, r := h.recv(2, 10, 0); r != -wasi.EBADF {
-		t.Errorf("recv on the write end = %d", r)
-	}
-	if name, errno := h.name(1, 1, 64); errno != 0 || name != "" {
-		t.Errorf("pipe peer name = %q, %d", name, errno)
-	}
-	if a := h.entry(1).conn.LocalAddr(); a.Network() != "pipe" || a.String() != "" {
-		t.Errorf("pipe address = %s %q", a.Network(), a.String())
-	}
-
-	// Before anything reads it, a child may take an end.
-	f, done, err := h.tab.ChildFile(1)
+// proc_open gives a child process an fd that the forks have too.
+func TestSocketForkChildFile(t *testing.T) {
+	parent := newSocketHarness(t)
+	parent.pipe(1, 2)
+	child := parent.fork()
+	f, done, err := child.tab.ChildFile(2)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("from the process"); err != nil {
 		t.Fatal(err)
 	}
 	done()
-	if f == nil {
-		t.Fatal("no file")
+	child.tab.Close()
+	if s := parent.recvAll(1, 16); s != "from the process" {
+		t.Errorf("recv = %q", s)
 	}
-	if n := h.send(2, "through", "", 0); n != 7 {
-		t.Errorf("send = %d", n)
-	}
-	if got := h.recvAll(1, 7); got != "through" {
-		t.Errorf("recv = %q", got)
-	}
-	if _, _, err := h.tab.ChildFile(1); err == nil {
-		t.Error("ChildFile after reading ahead succeeded")
-	}
-	if n := h.x.available(h.ctx, 1); n != 0 {
-		t.Errorf("available = %d", n)
-	}
-	if _, _, err := h.tab.ChildFile(42); !errors.Is(err, os.ErrClosed) {
-		t.Errorf("ChildFile of an unknown fd: %v", err)
-	}
-	h.open(3, socketTCP)
-	if _, _, err := h.tab.ChildFile(3); err == nil {
-		t.Error("ChildFile of an unconnected socket succeeded")
+	if n := parent.send(2, "still open", "", 0); n != 10 {
+		t.Errorf("send in the parent = %d", n)
 	}
 }
 
-func TestSocketPair(t *testing.T) {
-	h := newSocketHarness(t)
-	if errno := h.x.pair(h.ctx, 1, 2); errno != 0 {
-		t.Fatalf("sock_pair = %d", errno)
-	}
-	// A child takes a duplicate of a stream socket.
-	f, done, err := h.tab.ChildFile(2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.Write([]byte("from child")); err != nil {
-		t.Fatal(err)
-	}
-	done()
-	if got := h.recvAll(1, 10); got != "from child" {
-		t.Errorf("recv = %q", got)
-	}
-
-	// More than the read-ahead limit waits for PHP to read.
-	big := bytes.Repeat([]byte("0123456789abcdef"), (socketMaxBuffered+socketBufCap)/16*2)
-	go func() {
-		c := h.entry(2).conn
-		if _, err := c.Write(big); err != nil {
-			t.Error(err)
-		}
-		if err := c.Close(); err != nil {
-			t.Error(err)
-		}
-	}()
-	h.x.available(h.ctx, 1)
-	h.await(1, func(e *socketEntry) bool { return len(e.recvBuf) >= socketMaxBuffered })
-	if n := int(h.x.available(h.ctx, 1)); n < socketMaxBuffered || n > socketMaxBuffered+64<<10 {
-		t.Errorf("buffered %d bytes", n)
-	}
-	if got := h.recvAll(1, len(big)); got != string(big) {
-		t.Errorf("recv %d bytes, want %d", len(got), len(big))
-	}
-}
-
-func TestSocketCloseAll(t *testing.T) {
-	h := newSocketHarness(t)
-	h.open(1, socketTCP)
-	h.x.listen(h.ctx, 1, 1)
-	addr, _ := h.name(1, 0, 64)
-	c, err := net.Dial("tcp", addr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = c.Close() }()
-	h.await(1, func(e *socketEntry) bool { return len(e.pending) > 0 })
-	h.open(2, socketUDP)
-	h.bind(2, "127.0.0.1:0")
-	h.tab.Close()
-	if len(h.tab.entries) != 0 {
-		t.Errorf("%d sockets left", len(h.tab.entries))
-	}
-	if err := c.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := c.Read(make([]byte, 1)); err == nil {
-		t.Error("a pending connection stayed open")
+// Two tables close the same sockets at the same time.
+func TestSocketForkCloseRace(t *testing.T) {
+	for range 20 {
+		parent := newSocketHarness(t)
+		parent.connected(1, 2, 3)
+		parent.pipe(4, 5)
+		child := parent.fork()
+		blocked := socketGo(func() int32 { _, _, r := child.recv(1, 10, 0); return r })
+		ended := socketGo(func() int32 { parent.tab.Close(); return 0 })
+		runtime.Gosched()
+		child.tab.Close()
+		socketResult(t, "Close", ended)
+		socketResult(t, "recv", blocked)
 	}
 }
 
@@ -880,59 +657,5 @@ func TestSocketPlaceholderFS(t *testing.T) {
 	}
 	if _, err := SocketPlaceholderFS.Open("other"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("Open(other) = %v", err)
-	}
-}
-
-// When the host refuses an option, setsockopt fails and the option keeps its
-// old value.
-func TestSocketSetoptHostFailure(t *testing.T) {
-	h := newSocketHarness(t)
-	h.open(1, socketTCP)
-	l := socketEchoListener(t, "tcp", "127.0.0.1:0")
-	if errno := h.connect(1, l.Addr().String(), 0); errno != 0 {
-		t.Fatalf("connect = %d", errno)
-	}
-	before := map[int32]int32{}
-	for _, opt := range []int32{socketOptNodelay, socketOptKeepalive, socketOptRcvbuf, socketOptSndbuf} {
-		before[opt], _ = h.getopt(1, opt)
-	}
-	if err := h.entry(1).conn.Close(); err != nil {
-		t.Fatal(err)
-	}
-	for opt, old := range before {
-		value := int32(1)
-		if opt == socketOptRcvbuf || opt == socketOptSndbuf {
-			value = 4096
-		}
-		if old == value {
-			value = 0
-		}
-		if errno := h.x.setopt(h.ctx, 1, opt, value); errno != wasi.EBADF {
-			t.Errorf("setopt(%d) on a closed connection = %d, want EBADF", opt, errno)
-		}
-		if v, _ := h.getopt(1, opt); v != old {
-			t.Errorf("getopt(%d) after a failed setopt = %d, want %d", opt, v, old)
-		}
-	}
-}
-
-// When the host's shutdown fails, the guest gets the errno.
-func TestSocketShutdownHostFailure(t *testing.T) {
-	h := newSocketHarness(t)
-	h.open(1, socketTCP)
-	l := socketEchoListener(t, "tcp", "127.0.0.1:0")
-	if errno := h.connect(1, l.Addr().String(), 0); errno != 0 {
-		t.Fatalf("connect = %d", errno)
-	}
-	if err := h.entry(1).conn.Close(); err != nil {
-		t.Fatal(err)
-	}
-	for _, how := range []int32{1, 2, 3} {
-		if errno := h.x.shutdown(h.ctx, 1, how); errno != wasi.EBADF {
-			t.Errorf("shutdown(%d) on a closed connection = %d, want EBADF", how, errno)
-		}
-	}
-	if h.entry(1).shutWrite {
-		t.Error("shutWrite set after a failed shutdown")
 	}
 }

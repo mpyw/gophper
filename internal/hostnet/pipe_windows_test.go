@@ -56,12 +56,12 @@ func TestSocketPipeCloseWhileReading(t *testing.T) {
 		if errno := h.x.pipeOpen(h.ctx, 1, 2); errno != 0 {
 			t.Fatalf("pipe_open = %d", errno)
 		}
-		h.tab.mu.Lock()
+		h.tab.shared.mu.Lock()
 		h.tab.startReading(h.tab.entries[1])
 		// The write end stays open, so only the cancel can end the read.
 		w := h.tab.entries[2].conn
 		delete(h.tab.entries, 2)
-		h.tab.mu.Unlock()
+		h.tab.shared.mu.Unlock()
 		closed := make(chan struct{})
 		go func() {
 			defer close(closed)

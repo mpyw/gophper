@@ -55,4 +55,8 @@ type Options struct {
 	// is dropped. Any other ends the run, with exit code 128 plus the
 	// signal's Linux number, as its default action would.
 	Signals <-chan os.Signal
+	// Died is called with the signal that ended PHP, if one did, before the
+	// run returns. The exit code alone, 128 plus the signal's number, could
+	// be that of an exit().
+	Died func(os.Signal)
 }

@@ -49,6 +49,7 @@ func ExportProcesses(b wasi.Exports, from func(context.Context) *Processes) {
 	b["proc_spawn"] = x.spawn
 	b["proc_wait"] = x.wait
 	b["proc_kill"] = x.kill
+	b["process_id"] = x.id
 }
 
 // ProcessesHostPath maps a path inside PHP to the host file behind it, and
@@ -67,6 +68,21 @@ type Processes struct {
 	stdin  io.Reader
 	stdout *processGuardedWriter
 	stderr *processGuardedWriter
+	// Descriptor returns the host's descriptor behind a guest's fd, if it
+	// has one. Nil means that none has.
+	Descriptor func(fd int32) (host uintptr, ok bool)
+	// Signals gets SIGCHLD, and what another instance of the family sends.
+	// Nil means that nothing can.
+	Signals ProcessesSignals
+
+	pid    int32
+	family *processFamily
+	// parent is nil without one in the family. The family's lock guards it
+	// and the next two.
+	parent         *Processes
+	group, session int32
+	// forked means that there was a parent.
+	forked bool
 
 	mu       sync.Mutex
 	children map[int32]*processChild
@@ -85,8 +101,12 @@ type Processes struct {
 // command "php", so that a script started with "#!/usr/bin/env php" runs on
 // this PHP too.
 func NewProcesses(run wasi.Run, sockets *hostnet.Sockets, allowed bool, hostPath ProcessesHostPath, binDir string, stdin io.Reader, stdout, stderr io.Writer) *Processes {
-	return &Processes{
+	pid := int32(os.Getpid())
+	p := &Processes{
 		run:      run,
+		pid:      pid,
+		group:    pid,
+		session:  pid,
 		binDir:   binDir,
 		sockets:  sockets,
 		allowed:  allowed,
@@ -97,6 +117,34 @@ func NewProcesses(run wasi.Run, sockets *hostnet.Sockets, allowed bool, hostPath
 		children: map[int32]*processChild{},
 		changed:  make(chan struct{}),
 	}
+	p.family = &processFamily{members: map[int32]*Processes{pid: p}}
+	return p
+}
+
+// ProcessOutputs returns the writers that the instances of a run and their
+// children share. Any of them may write at any time, so each takes turns,
+// also where both are one. A file needs none of that.
+func ProcessOutputs(stdout, stderr io.Writer) (out, err io.Writer) {
+	turn := &sync.Mutex{}
+	guard := func(w io.Writer) io.Writer {
+		switch w.(type) {
+		case nil, *os.File:
+			return w
+		}
+		return &processSharedWriter{turn, w}
+	}
+	return guard(stdout), guard(stderr)
+}
+
+type processSharedWriter struct {
+	turn *sync.Mutex
+	w    io.Writer
+}
+
+func (s *processSharedWriter) Write(p []byte) (int, error) {
+	s.turn.Lock()
+	defer s.turn.Unlock()
+	return s.w.Write(p)
 }
 
 // Close detaches the children from the instance. They keep running, as
@@ -109,7 +157,10 @@ func (p *Processes) Close() {
 }
 
 type processChild struct {
-	cmd  *exec.Cmd
+	// One of these: a process of the host's, or a forked instance.
+	cmd    *exec.Cmd
+	forked *Processes
+
 	done bool
 	// status is a wait(2) status, as Linux and wasi-libc encode it.
 	status int32
@@ -163,20 +214,14 @@ func (x processExports) spawn(ctx context.Context, m wasi.Module,
 		return errnoFrom(err)
 	}
 	pid := int32(cmd.Process.Pid)
-	c := &processChild{cmd: cmd}
 	p.mu.Lock()
-	p.children[pid] = c
+	p.children[pid] = &processChild{cmd: cmd}
 	p.mu.Unlock()
 	go func() {
 		// The exit status is read from cmd.ProcessState below; the error
 		// adds nothing the guest can see.
 		_ = cmd.Wait()
-		p.mu.Lock()
-		defer p.mu.Unlock()
-		c.done = true
-		c.status = processWaitStatus(cmd.ProcessState)
-		close(p.changed)
-		p.changed = make(chan struct{})
+		p.childEnded(pid, processWaitStatus(cmd.ProcessState))
 	}()
 	mem.WriteUint32Le(pidPtr, uint32(pid))
 	return 0
@@ -261,6 +306,16 @@ func (p *Processes) attachChildFD(cmd *exec.Cmd, mem wasi.Memory, base uint32) (
 			return done, errno
 		}
 	case processChildFile:
+		// The guest's own open file, so that the child goes on where PHP is,
+		// and two streams of the child in one file do not overwrite another.
+		if h, ok := p.hostDescriptor(value); ok {
+			of, err := processDup(h)
+			if err != nil {
+				return nil, errnoFrom(err)
+			}
+			f, done = of, func() { _ = of.Close() } // Only our copy; its error changes nothing.
+			break
+		}
 		path := processReadString(mem, uint32(processReadI32(mem, base+16)), uint32(processReadI32(mem, base+20)))
 		host, writable, ok := p.hostPath(path)
 		switch {
@@ -328,31 +383,61 @@ func (p *Processes) childStdio(n int32) (r io.Reader, w io.Writer, done func(), 
 	}
 }
 
-// wait reaps pid, or any child for -1. It returns the pid, 0 when nohang
-// is set and no child has exited, or -errno.
-func (x processExports) wait(ctx context.Context, m wasi.Module, pid, nohang int32, statusPtr uint32) int32 {
+// wants tells whether waitpid(pid) waits for the child c, whose PID is cpid.
+// The host's processes are in the instance's own group, as far as PHP knows.
+func (p *Processes) wants(pid, cpid int32, c *processChild) bool {
+	if pid == -1 || pid == cpid {
+		return true
+	}
+	if pid > 0 {
+		return false
+	}
+	p.family.mu.Lock()
+	defer p.family.mu.Unlock()
+	group := p.group
+	if c.forked != nil {
+		group = c.forked.group
+	}
+	return group == -pid || pid == 0 && group == p.group
+}
+
+// The flags of the guest's proc_wait. See gophper-wasm's ABI.md.
+const (
+	processWaitNohang = 1
+	processWaitKeep   = 2
+)
+
+// wait reaps a child, which pid names as waitpid(2) has it. It returns the pid, 0 with
+// processWaitNohang and no child that has exited, or -errno.
+func (x processExports) wait(ctx context.Context, m wasi.Module, pid, flags int32, statusPtr, usagePtr uint32) int32 {
 	p := x.from(ctx)
 	intr := p.run.Interruption()
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	interrupted := false
 	for {
 		found := false
 		for cpid, c := range p.children {
-			if pid != -1 && cpid != pid {
+			if !p.wants(pid, cpid, c) {
 				continue
 			}
 			found = true
 			if c.done {
-				delete(p.children, cpid)
+				if flags&processWaitKeep == 0 {
+					delete(p.children, cpid)
+				}
 				m.Memory().WriteUint32Le(statusPtr, uint32(c.status))
+				processWriteUsage(m.Memory(), usagePtr, c.cmd)
 				return cpid
 			}
 		}
 		switch {
 		case !found:
 			return -wasi.ECHILD
-		case nohang != 0:
+		case flags&processWaitNohang != 0:
 			return 0
+		case interrupted:
+			return -wasi.EINTR
 		}
 		changed := p.changed
 		p.mu.Unlock()
@@ -360,8 +445,9 @@ func (x processExports) wait(ctx context.Context, m wasi.Module, pid, nohang int
 		case <-changed:
 			p.mu.Lock()
 		case <-intr:
+			// Perhaps by the SIGCHLD of the child that this waits for.
 			p.mu.Lock()
-			return -wasi.EINTR
+			interrupted = true
 		case <-p.run.Context().Done():
 			// As with sockets: EINTR would make PHP retry forever.
 			p.mu.Lock()
@@ -370,20 +456,29 @@ func (x processExports) wait(ctx context.Context, m wasi.Module, pid, nohang int
 	}
 }
 
-// kill signals a child. Other processes are out of reach: PHP sees only its
-// own children.
+// kill signals a child, or instances of the family. Other processes are out
+// of reach: PHP sees none.
 func (x processExports) kill(ctx context.Context, pid, sig int32) int32 {
 	p := x.from(ctx)
 	p.mu.Lock()
 	c := p.children[pid]
+	done := c != nil && c.done
 	p.mu.Unlock()
 	if c == nil {
-		return wasi.ESRCH
+		return p.signalFamily(pid, sig)
 	}
-	if sig == 0 {
+	if sig == 0 || done {
 		return 0
 	}
-	s, ok := processHostSignal(sig)
+	if c.forked != nil {
+		return p.signalFamily(pid, sig)
+	}
+	return c.signal(sig)
+}
+
+// signal sends sig to a process of the host's.
+func (c *processChild) signal(sig int32) int32 {
+	s, ok := ProcessHostSignal(sig)
 	if !ok {
 		return wasi.EINVAL
 	}
@@ -444,6 +539,13 @@ func processResolve(name string, search bool, cwd string, env []string) (string,
 	return "", fs.ErrNotExist
 }
 
+func (p *Processes) hostDescriptor(fd int32) (host uintptr, ok bool) {
+	if p.Descriptor == nil {
+		return 0, false
+	}
+	return p.Descriptor(fd)
+}
+
 func processOpenFlags(f int32) int {
 	var flags int
 	switch {
@@ -497,6 +599,21 @@ func processWaitStatus(ps *os.ProcessState) int32 {
 		return sig & 0x7f
 	}
 	return int32(ps.ExitCode()&0xff) << 8
+}
+
+// processWriteUsage writes what a child has used: its user and system time in
+// microseconds, and its peak memory in KiB. A forked instance, which has no
+// cmd, shares the host's process, so nothing tells its part.
+func processWriteUsage(mem wasi.Memory, ptr uint32, cmd *exec.Cmd) {
+	var usage [3]int64
+	if cmd != nil && cmd.ProcessState != nil {
+		ps := cmd.ProcessState
+		usage = [3]int64{ps.UserTime().Microseconds(), ps.SystemTime().Microseconds(), processPeakKiB(ps)}
+	}
+	for i, v := range usage {
+		mem.WriteUint32Le(ptr+uint32(i)*8, uint32(v))
+		mem.WriteUint32Le(ptr+uint32(i)*8+4, uint32(v>>32))
+	}
 }
 
 // processGuardedWriter is the instance's stdout or stderr as children see it. A

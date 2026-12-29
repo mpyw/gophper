@@ -27,7 +27,7 @@ func newSystemPaths(readOnly string) systemPathExports {
 			return "", false, false
 		}
 		return path, !strings.HasPrefix(path, readOnly), true
-	})
+	}, noSystemDescriptor, &SystemCreate{})
 	return systemPathExports{from: func(context.Context) *System { return s }}
 }
 

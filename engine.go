@@ -15,17 +15,19 @@ import (
 
 	"github.com/mpyw/gophper/internal/hostfn"
 	"github.com/mpyw/gophper/internal/hostfs"
+	"github.com/mpyw/gophper/internal/hostipc"
 	"github.com/mpyw/gophper/internal/hostnet"
 	"github.com/mpyw/gophper/internal/hostpath"
 	"github.com/mpyw/gophper/internal/hostproc"
 	"github.com/mpyw/gophper/internal/hostsig"
 	"github.com/mpyw/gophper/internal/hostsys"
+	"github.com/mpyw/gophper/internal/hosttty"
 	"github.com/mpyw/gophper/internal/hostvm"
 	"github.com/mpyw/gophper/internal/wasi"
 )
 
 // engineABIVersion is the phpwasm.ABIVersion this host implements.
-const engineABIVersion = 4
+const engineABIVersion = 5
 
 // engineWASMABIVersion is a var so that a test can be a gophper-wasm of
 // another version.
@@ -59,7 +61,10 @@ func NewEngine(_ context.Context, cfg EngineConfig) (*Engine, error) {
 	hostsig.ExportSignals(host, engineFrom(func(i *engineInstance) *hostsig.Signals { return i.signals }))
 	hostnet.ExportSockets(host, engineFrom(func(i *engineInstance) *hostnet.Sockets { return i.sockets }))
 	hostproc.ExportProcesses(host, engineFrom(func(i *engineInstance) *hostproc.Processes { return i.processes }))
+	hostipc.ExportIPC(host, engineFrom(func(i *engineInstance) *hostipc.IPC { return i.ipc }))
+	hosttty.ExportTTY(host, engineFrom(func(i *engineInstance) *hosttty.TTY { return i.tty }))
 	hostsys.ExportSystem(host, engineFrom(func(i *engineInstance) *hostsys.System { return i.system }))
+	hostsys.ExportRange(host, engineFrom(func(i *engineInstance) *hostsys.Range { return i.ranges }))
 	hostfn.Export(host, engineFrom(func(i *engineInstance) *hostfn.Session { return i.functions }))
 	hostnet.ExportDNS(host, engineFrom(func(i *engineInstance) *hostnet.Sockets { return i.sockets }))
 	e.newGuest = guestNewWith(host)
@@ -129,24 +134,21 @@ func (e *Engine) run(ctx context.Context, argv0 string, opts Options) (code int,
 	if e.phpBinary != "" {
 		binDir = filepath.Dir(e.phpBinary)
 	}
-	inst := newEngineInstance(ctx, cancel, binDir, opts, extensions)
-	defer func() {
-		if e := inst.functions.Close(); e != nil {
-			err = errors.Join(err, fmt.Errorf("php: %w", e))
-		}
-	}()
-	defer inst.signals.Stop()
-	defer inst.sockets.Close()
-	defer inst.processes.Close()
-	defer inst.system.Close()
-
 	files, err := hostfs.Open(e.fsConfig(opts.FS).mounts)
 	if err != nil {
 		return 0, err
 	}
-	w := base.NewWASI(e.wasiConfig(argv0, opts, files))
-	defer func() { err = errors.Join(err, w.CloseAll(), files.Close()) }()
-	m := e.newGuest(context.WithValue(ctx, engineInstanceKey{}, inst), w, inst.vm)
+	defer func() { err = errors.Join(err, files.Close()) }()
+	// The instances and their child processes may write at the same time.
+	opts.Stdout, opts.Stderr = hostproc.ProcessOutputs(opts.Stdout, opts.Stderr)
+	family := &engineFamily{engine: e, opts: opts, live: map[*base.WasiStubs]*engineInstance{}}
+	create := &hostsys.SystemCreate{}
+	created := hostfs.WithModes(files, hostsys.SystemUmask, create.Mode)
+	config := e.wasiConfig(argv0, opts, created)
+	config.TakeSignal = family.raise
+	inst := newEngineInstance(ctx, cancel, binDir, family, base.NewWASI(config), extensions, create)
+	defer inst.processes.Close()
+	m := e.newGuest(context.WithValue(ctx, engineInstanceKey{}, inst), inst.wasi, inst.vm)
 	defer php.ReleaseMemory(m)
 	if opts.MemoryLimit > 0 {
 		// A memory.grow past it fails, so PHP's allocator reports "Out of
@@ -154,25 +156,28 @@ func (e *Engine) run(ctx context.Context, argv0 string, opts Options) (code int,
 		m.MaxMem = uint64(opts.MemoryLimit)
 	}
 	if err := guestAttach(m, inst.vm); err != nil {
-		return 0, err
+		return 0, errors.Join(err, inst.close())
 	}
-	defer inst.vm.Stop()
 	if err := ctx.Err(); err != nil {
-		return 0, err
+		return 0, errors.Join(err, inst.close())
 	}
-	// Canceling stops the script the same way a timeout does.
-	done := make(chan struct{})
-	defer close(done)
-	defer context.AfterFunc(ctx, func() { inst.vm.InterruptUntil(done) })()
-	defer inst.signals.SetAlarm(0)
+	family.add(inst)
 	if opts.Signals != nil {
-		go inst.forwardSignals(opts.Signals, done)
+		done := make(chan struct{})
+		defer close(done)
+		go family.forwardSignals(inst, opts.Signals, done)
 	}
-
-	code, err = engineStart(m)
-	if terminated := inst.signals.Terminated(); terminated != 0 {
+	code, err = inst.run(ctx, m, func(m *base.Module) int { php.Start(m); return 0 })
+	terminated := inst.signals.Terminated()
+	inst.processes.Exit(terminated)
+	family.forks.Wait()
+	err = errors.Join(append([]error{err}, family.errs...)...)
+	if terminated != 0 {
 		// Ended by a signal's default action, as a shell reports it.
-		return 128 + int(terminated), nil
+		if sig, ok := hostproc.ProcessHostSignal(terminated); ok && opts.Died != nil {
+			opts.Died(sig)
+		}
+		return 128 + int(terminated), err
 	}
 	if err == nil && ctx.Err() != nil {
 		err = ctx.Err()
@@ -184,8 +189,27 @@ func (e *Engine) run(ctx context.Context, argv0 string, opts Options) (code int,
 	return code, err
 }
 
+// run runs PHP to its end, from start, and lets go of all the instance had.
+// It returns the exit code.
+func (i *engineInstance) run(ctx context.Context, m *base.Module, start func(*base.Module) int) (code int, err error) {
+	defer func() {
+		i.family.remove(i)
+		err = errors.Join(err, i.close())
+	}()
+	defer i.fibers.close()
+	// Canceling stops the script the same way a timeout does.
+	done := make(chan struct{})
+	defer close(done)
+	defer context.AfterFunc(ctx, func() { i.vm.InterruptUntil(done) })()
+	code, err = engineStart(m, start)
+	if i.signals.Terminated() != 0 {
+		err = nil // It ended PHP, whatever that looked like.
+	}
+	return code, err
+}
+
 // engineStart runs PHP to its end, and returns its exit code.
-func engineStart(m *base.Module) (code int, err error) {
+func engineStart(m *base.Module, start func(*base.Module) int) (code int, err error) {
 	defer func() {
 		switch r := recover().(type) {
 		case nil:
@@ -197,8 +221,7 @@ func engineStart(m *base.Module) (code int, err error) {
 			err = fmt.Errorf("php: %v", r)
 		}
 	}()
-	php.Start(m)
-	return 0, nil
+	return start(m), nil
 }
 
 // wasiConfig configures one run: its arguments, stdio, environment and

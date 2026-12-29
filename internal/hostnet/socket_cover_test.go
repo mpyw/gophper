@@ -1,14 +1,14 @@
+//go:build hostnet_portable || !(linux || darwin || freebsd)
+
 //declscope:namespace socket
 
 package hostnet
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net"
-	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -36,40 +36,6 @@ func (l socketOneConnListener) Accept() (net.Conn, error) { return l.conn, nil }
 func (socketOneConnListener) Close() error                { return nil }
 func (socketOneConnListener) Addr() net.Addr              { return socketPipeAddr{} }
 
-// socketShortTempDir returns a directory for a Unix socket. macOS limits
-// socket paths to 104 bytes, so not under t.TempDir(). Windows has no /tmp,
-// and its temporary directory is short enough.
-func socketShortTempDir(t *testing.T) string {
-	t.Helper()
-	if runtime.GOOS == "windows" {
-		return t.TempDir()
-	}
-	dir, err := os.MkdirTemp("/tmp", "gophper")
-	if err != nil {
-		t.Skip(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	return dir
-}
-
-// socketPoll calls sock_poll and returns the revents and the result.
-func socketPoll(h *socketHarness, fds, events []int32, timeoutMs int32) ([]int32, int32) {
-	h.t.Helper()
-	const fdsOff, eventsOff, reventsOff = socketBufOff, socketBufOff + 256, socketBufOff + 512
-	for i := range fds {
-		h.m.Memory().WriteUint32Le(fdsOff+uint32(i)*4, uint32(fds[i]))
-		h.m.Memory().WriteUint32Le(eventsOff+uint32(i)*4, uint32(events[i]))
-		h.m.Memory().WriteUint32Le(reventsOff+uint32(i)*4, 0)
-	}
-	r := h.x.poll(h.ctx, h.m, fdsOff, eventsOff, reventsOff, int32(len(fds)), timeoutMs)
-	got := make([]int32, len(fds))
-	for i := range got {
-		v, _ := h.m.Memory().ReadUint32Le(reventsOff + uint32(i)*4)
-		got[i] = int32(v)
-	}
-	return got, r
-}
-
 // socketPeerClosed reports whether the peer of c, one end of a net.Pipe,
 // was closed. Such an end refuses a deadline once its peer is gone, and
 // otherwise reads io.EOF.
@@ -82,25 +48,11 @@ func socketPeerClosed(t *testing.T, c net.Conn) bool {
 	return errors.Is(err, io.EOF)
 }
 
-// Every host function is exported under the name gophper-wasm imports.
-func TestSocketExportSockets(t *testing.T) {
-	defs := wasi.Exports{}
-	ExportSockets(defs, func(context.Context) *Sockets { return nil })
-	for _, name := range []string{"sock_open", "sock_poll", "pipe_open", "sock_pair"} {
-		if defs[name] == nil {
-			t.Errorf("%s is not exported", name)
-		}
-	}
-	if len(defs) != 16 {
-		t.Errorf("%d functions exported, want 16", len(defs))
-	}
-}
-
 // A Unix socket's path goes through hostPath, which may refuse it.
 func TestSocketUnixHostPathRefused(t *testing.T) {
 	h := newSocketHarness(t)
-	h.open(1, socketUnix)
-	h.open(2, socketUnixgram)
+	h.open(1, socketTestUnix)
+	h.open(2, socketTestUnixgram)
 
 	h.tab.hostPath = nil
 	if errno := h.connect(1, "/s.sock", 0); errno != wasi.ENOENT {
@@ -122,9 +74,9 @@ func TestSocketUnixHostPathRefused(t *testing.T) {
 func TestSocketWaitReadyAtTimeout(t *testing.T) {
 	h := newSocketHarness(t)
 	looks := 0
-	h.tab.mu.Lock()
+	h.tab.shared.mu.Lock()
 	errno := h.tab.wait(func() bool { looks++; return looks > 1 }, 0)
-	h.tab.mu.Unlock()
+	h.tab.shared.mu.Unlock()
 	if errno != 0 {
 		t.Errorf("wait = %d, want 0", errno)
 	}
@@ -133,7 +85,7 @@ func TestSocketWaitReadyAtTimeout(t *testing.T) {
 // A datagram socket keeps the newest 256 datagrams, as a full buffer drops.
 func TestSocketPacketQueueDropsOldest(t *testing.T) {
 	h := newSocketHarness(t)
-	h.open(1, socketUDP)
+	h.open(1, socketTestUDP)
 	if errno := h.bind(1, "127.0.0.1:0"); errno != 0 {
 		t.Fatalf("bind = %d", errno)
 	}
@@ -159,9 +111,9 @@ func TestSocketPacketQueueDropsOldest(t *testing.T) {
 		})
 	}
 	e := h.entry(1)
-	h.tab.mu.Lock()
+	h.tab.shared.mu.Lock()
 	n, first := len(e.packets), string(e.packets[0].data)
-	h.tab.mu.Unlock()
+	h.tab.shared.mu.Unlock()
 	if n != 256 || first != fmt.Sprint(total-256) {
 		t.Errorf("%d datagrams queued, oldest %q", n, first)
 	}
@@ -188,9 +140,9 @@ func TestSocketAttachAfterClose(t *testing.T) {
 	ours, theirs := net.Pipe()
 	defer func() { _ = theirs.Close() }()
 	e := &socketEntry{kind: socketTCP, closed: true}
-	h.tab.mu.Lock()
+	h.tab.shared.mu.Lock()
 	h.tab.attach(e, ours)
-	h.tab.mu.Unlock()
+	h.tab.shared.mu.Unlock()
 	if e.conn != nil {
 		t.Error("a closed socket took the connection")
 	}
@@ -213,7 +165,7 @@ func TestSocketAddrText(t *testing.T) {
 func TestSocketUnixStream(t *testing.T) {
 	path := socketShortTempDir(t) + "/s.sock"
 	h := newSocketHarness(t)
-	h.open(1, socketUnix)
+	h.open(1, socketTestUnix)
 	if errno := h.bind(1, path); errno != 0 {
 		t.Fatalf("bind = %d", errno)
 	}
@@ -223,7 +175,7 @@ func TestSocketUnixStream(t *testing.T) {
 	if name, _ := h.name(1, 0, 256); name != path {
 		t.Errorf("listener name = %q, want %q", name, path)
 	}
-	h.open(2, socketUnix)
+	h.open(2, socketTestUnix)
 	if errno := h.connect(2, path, 0); errno != 0 {
 		t.Fatalf("connect = %d", errno)
 	}
@@ -243,7 +195,7 @@ func TestSocketUnixStream(t *testing.T) {
 
 func TestSocketCloseOne(t *testing.T) {
 	h := newSocketHarness(t)
-	h.open(1, socketTCP)
+	h.open(1, socketTestTCP)
 	if errno := h.x.close(h.ctx, 1); errno != 0 {
 		t.Errorf("close = %d", errno)
 	}
@@ -255,14 +207,14 @@ func TestSocketCloseOne(t *testing.T) {
 // An accept that the table's Close wakes reports EBADF.
 func TestSocketAcceptOnClosedSocket(t *testing.T) {
 	h := newSocketHarness(t)
-	h.open(1, socketTCP)
+	h.open(1, socketTestTCP)
 	if errno := h.x.listen(h.ctx, 1, 1); errno != 0 {
 		t.Fatalf("listen = %d", errno)
 	}
 	// Closed but still in the table, as a waiting accept sees it.
-	h.tab.mu.Lock()
+	h.tab.shared.mu.Lock()
 	release := h.tab.entries[1].close()
-	h.tab.mu.Unlock()
+	h.tab.shared.mu.Unlock()
 	release()
 	if errno := h.x.accept(h.ctx, 1, 2, 1); errno != wasi.EBADF {
 		t.Errorf("accept = %d, want EBADF", errno)
@@ -273,13 +225,13 @@ func TestSocketAcceptOnClosedSocket(t *testing.T) {
 func TestSocketRecvOnClosedStream(t *testing.T) {
 	h := newSocketHarness(t)
 	l := socketEchoListener(t, "tcp", "127.0.0.1:0")
-	h.open(1, socketTCP)
+	h.open(1, socketTestTCP)
 	if errno := h.connect(1, l.Addr().String(), 0); errno != 0 {
 		t.Fatalf("connect = %d", errno)
 	}
-	h.tab.mu.Lock()
+	h.tab.shared.mu.Lock()
 	release := h.tab.entries[1].close()
-	h.tab.mu.Unlock()
+	h.tab.shared.mu.Unlock()
 	release()
 	if _, _, r := h.recv(1, 10, 0); r != -wasi.ENOTCONN {
 		t.Errorf("recv = %d, want -ENOTCONN", r)
@@ -289,9 +241,9 @@ func TestSocketRecvOnClosedStream(t *testing.T) {
 // A stream the host broke reports its error to recv and send.
 func TestSocketStreamHostError(t *testing.T) {
 	h := newSocketHarness(t)
-	h.tab.mu.Lock()
+	h.tab.shared.mu.Lock()
 	h.tab.entries[1] = &socketEntry{kind: socketUnix, conn: socketBrokenConn{}, lazy: true}
-	h.tab.mu.Unlock()
+	h.tab.shared.mu.Unlock()
 	if _, _, r := h.recv(1, 10, 0); r != -wasi.EIO {
 		t.Errorf("recv = %d, want -EIO", r)
 	}
@@ -306,7 +258,7 @@ func TestSocketStreamHostError(t *testing.T) {
 func TestSocketConnectedDatagramSendFails(t *testing.T) {
 	h := newSocketHarness(t)
 	server := socketEchoPacket(t)
-	h.open(1, socketUDP)
+	h.open(1, socketTestUDP)
 	if errno := h.connect(1, server.LocalAddr().String(), 0); errno != 0 {
 		t.Fatalf("connect = %d", errno)
 	}
@@ -328,7 +280,7 @@ func TestSocketUnixgramSendtoUnmapped(t *testing.T) {
 	h.tab.hostPath = func(path string) (string, bool, bool) {
 		return path, true, strings.HasPrefix(path, dir)
 	}
-	h.open(1, socketUnixgram)
+	h.open(1, socketTestUnixgram)
 	if errno := h.bind(1, dir+"/s.sock"); errno != 0 {
 		t.Fatalf("bind = %d", errno)
 	}
@@ -340,10 +292,10 @@ func TestSocketUnixgramSendtoUnmapped(t *testing.T) {
 // A blocking send waits for a connect under way, and an interrupt wakes it.
 func TestSocketSendInterruptedWhileConnecting(t *testing.T) {
 	h := newSocketHarness(t)
-	h.open(1, socketTCP)
-	h.tab.mu.Lock()
+	h.open(1, socketTestTCP)
+	h.tab.shared.mu.Lock()
 	h.tab.entries[1].connecting = true
-	h.tab.mu.Unlock()
+	h.tab.shared.mu.Unlock()
 	close(h.run.intr)
 	if n := h.send(1, "x", "", 0); n != -wasi.EINTR {
 		t.Errorf("send = %d, want -EINTR", n)
@@ -354,7 +306,7 @@ func TestSocketSendInterruptedWhileConnecting(t *testing.T) {
 func TestSocketChildFileOfClosedConn(t *testing.T) {
 	h := newSocketHarness(t)
 	l := socketEchoListener(t, "tcp", "127.0.0.1:0")
-	h.open(1, socketTCP)
+	h.open(1, socketTestTCP)
 	if errno := h.connect(1, l.Addr().String(), 0); errno != 0 {
 		t.Fatalf("connect = %d", errno)
 	}
@@ -372,7 +324,7 @@ func TestSocketPoll(t *testing.T) {
 	const in, out, inOut = socketPollIn, socketPollOut, socketPollIn | socketPollOut
 
 	// An unknown fd is an error, and an unconnected stream has hung up.
-	h.open(1, socketTCP)
+	h.open(1, socketTestTCP)
 	if got, n := socketPoll(h, []int32{99, 1}, []int32{in, inOut}, 0); n != 2 || got[0] != socketPollErr || got[1] != socketPollHup {
 		t.Errorf("poll = %v, %d", got, n)
 	}
@@ -399,7 +351,7 @@ func TestSocketPoll(t *testing.T) {
 	}
 
 	// A listener is readable once a connection waits.
-	h.open(4, socketTCP)
+	h.open(4, socketTestTCP)
 	if errno := h.x.listen(h.ctx, 4, 1); errno != 0 {
 		t.Fatalf("listen = %d", errno)
 	}
@@ -414,7 +366,7 @@ func TestSocketPoll(t *testing.T) {
 	}
 
 	// A datagram socket is always writable, and readable with a datagram.
-	h.open(5, socketUDP)
+	h.open(5, socketTestUDP)
 	if errno := h.bind(5, "127.0.0.1:0"); errno != 0 {
 		t.Fatalf("bind = %d", errno)
 	}
@@ -431,7 +383,7 @@ func TestSocketPoll(t *testing.T) {
 	}
 
 	// A failed connect is readable, writable, hung up and in error.
-	h.open(6, socketTCP)
+	h.open(6, socketTestTCP)
 	if errno := h.connect(6, socketClosedPort(t), 1); errno != wasi.EINPROGRESS {
 		t.Fatalf("connect = %d", errno)
 	}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -45,10 +46,10 @@ func (m testMessage) Bytes() []byte { return []byte(m) }
 
 // testGuest does what gophper_ext_call.c does.
 type testGuest struct {
-	x     exports
-	s     *Session
-	m     wasi.Memory
-	depth int32
+	x    exports
+	s    *Session
+	m    wasi.Memory
+	last int32
 	// serve answers a request. It may call run again.
 	serve func(g *testGuest, message string) string
 }
@@ -63,10 +64,10 @@ func newTestGuest(t *testing.T, h *testHost, ctx context.Context, timeout chan s
 
 func (g *testGuest) run(id int32, args string) string {
 	ctx := context.Background()
+	g.last++
+	call := g.last
 	g.m.WriteString(0, args)
-	n := g.x.call(ctx, g.m, id, g.depth, 0, int32(len(args)))
-	g.depth++
-	defer func() { g.depth-- }()
+	n := g.x.call(ctx, g.m, id, call, 0, int32(len(args)))
 	for {
 		asking := n < 0
 		if asking {
@@ -80,7 +81,7 @@ func (g *testGuest) run(id int32, args string) string {
 		}
 		reply := g.serve(g, message)
 		g.m.WriteString(0, reply)
-		n = g.x.resume(ctx, g.m, g.depth, 0, int32(len(reply)))
+		n = g.x.resume(ctx, g.m, call, 0, int32(len(reply)))
 	}
 }
 
@@ -203,13 +204,52 @@ func TestSessionEndsRun(t *testing.T) {
 	}
 	// A guest that lost count must not go on.
 	g := newTestGuest(t, h, context.Background(), nil)
-	g.depth = 1
 	defer func() {
 		if recover() == nil {
-			t.Error("a wrong depth went unnoticed")
+			t.Error("a wrong call went unnoticed")
 		}
 	}()
-	g.run(0, "")
+	g.x.resume(context.Background(), g.m, 1, 0, 0)
+}
+
+// TestSessionTangled ends the function that started first while the other
+// waits, as two fibers can.
+func TestSessionTangled(t *testing.T) {
+	h := &testHost{}
+	h.fns = []func(context.Context, string) string{
+		func(ctx context.Context, args string) string { return args + testAsk(ctx, args) + testAsk(ctx, args) },
+	}
+	g := newTestGuest(t, h, context.Background(), nil)
+	ctx := context.Background()
+	h.log = nil
+	call := func(number int32, args string) {
+		g.m.WriteString(0, args)
+		g.x.call(ctx, g.m, 0, number, 0, int32(len(args)))
+	}
+	answer := func(number int32, reply string) string {
+		g.m.WriteString(0, reply)
+		g.x.resume(ctx, g.m, number, 0, int32(len(reply)))
+		return string(g.s.pending)
+	}
+	call(1, "a")
+	call(2, "b")
+	answer(1, "1")
+	answer(2, "2")
+	if got := answer(1, "3"); got != "a13" {
+		t.Errorf("first: %s", got)
+	}
+	if got := answer(2, "4"); got != "b24" {
+		t.Errorf("second: %s", got)
+	}
+	if got := strings.Join(slices.DeleteFunc(h.log, func(s string) bool { return !strings.HasPrefix(s, "leave") }), ","); got != "leave 1" {
+		t.Errorf("log: %s", got)
+	}
+	// The end of the request ends a call that PHP left.
+	call(3, "c")
+	g.x.request(ctx, 0)
+	if len(g.s.calls) != 0 {
+		t.Error("the call is still there")
+	}
 }
 
 func TestSessionTimeout(t *testing.T) {

@@ -98,4 +98,3 @@ PHP cannot see how much memory Go holds for it, and Go cannot see PHP's.
 | Intersection types, such as `A&B` | `*gophper.Object`, checked in Go |
 | Resources other than streams | Objects of a class |
 | `new` in a default value | `null`, filled in by Go |
-| Fibers | PHP has none here |

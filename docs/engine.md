@@ -30,8 +30,9 @@ PHP gets nothing of the host unless `Options` says so:
 | `HostPath` | Maps a path inside PHP to its host file, for permissions, owners, locks and child processes | No path has a host file |
 | `Processes` | PHP may start host programs. A child shares a `Stdin` that is a file. For any other, it reads nothing, so PHP keeps it all. | `proc_open` and the rest fail |
 | `Network` | PHP may use TCP, UDP and DNS, as the Go process can. Unix sockets go through `HostPath` instead. | Connections and servers fail with "Permission denied", and lookups fail |
-| `MemoryLimit` | Caps PHP's memory in bytes, its own code and data included. `memory_limit` cannot lift it. At the cap, PHP prints `Out of memory` and aborts, and the run returns an error. Set `memory_limit` below the cap to get PHP's own fatal error instead. | WebAssembly's 4 GiB |
+| `MemoryLimit` | Caps PHP's memory in bytes, its own code and data included. `memory_limit` cannot lift it. At the cap, PHP prints `Out of memory` and aborts, and the run returns an error. Set `memory_limit` below the cap to get PHP's own fatal error instead. A server needs 136 MiB to start: opcache takes 64 of them, and APCu 32. | WebAssembly's 4 GiB |
 | `Signals` | Signals for PHP, as from `signal.Notify`. Handled ones run the `pcntl` handler. The rest end the run with exit code 128 plus the signal number. | No signals |
+| `Died` | A function that gets the signal that ended PHP. An `exit(143)` does not call it. | |
 
 > [!IMPORTANT]
 > PHP cannot leave a mounted directory.

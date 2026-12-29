@@ -728,7 +728,7 @@ func (s *codecScope) sequence(t reflect.Type) (*codec, error) {
 				return errCodecConstant
 			}
 			v = codecGuarded(t, v)
-			it := &goIterator{key: key, value: value, conv: c, failing: failing}
+			it := &goIterator{state: &goIteratorState{}, key: key, value: value, conv: c, failing: failing}
 			if len(yield) == 2 {
 				next, stop := iter.Pull2(v.Seq2())
 				it.stop = stop

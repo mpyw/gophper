@@ -367,7 +367,7 @@ func TestExtensionIterators(t *testing.T) {
 		{`clone ups(1)`, `Error: Trying to clone an uncloneable object of class Gophper\Iterator`},
 		{`$out = []; try { foreach (failing() as $v) $out[] = $v; } catch (DomainException $e) { $out[] = $e->getMessage(); } return $out`, `[1,2,"third"]`},
 		{`foreach (bad_values() as $v)`, `Error: The value of the iterator: chan int has no PHP type; give it one with ext.Convert`},
-		{`foreach (big_values() as $v)`, `ValueError: The value of the iterator: 9223372036854775808 does not fit in a PHP int, which has 32 bits; return a string or a float`},
+		{`foreach (big_values() as $v)`, `ValueError: The value of the iterator: 9223372036854775808 does not fit in a PHP int; return a string or a float`},
 		{`nil_iter()`, `TypeError: nil_iter(): Return value must be of type Iterator, null returned`},
 		{`maybe_iter()`, `null`},
 		{`sign(new ReflectionFunction("ups"))`, `"(int $n): Iterator"`},

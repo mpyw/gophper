@@ -36,7 +36,7 @@ type guestNew func(ctx context.Context, w *base.WasiStubs, vm *hostvm.VM) *base.
 func guestNewWith(host wasi.Exports) guestNew {
 	calls := newGuestCalls(host)
 	return func(ctx context.Context, w *base.WasiStubs, vm *hostvm.VM) *base.Module {
-		return php.NewWithWASI(guestWASI{w, vm}, &guestImports{calls, ctx})
+		return php.NewWithWASI(guestWASI{w, vm}, &guestImports{calls, ctx, engineInstanceFrom(ctx)})
 	}
 }
 
@@ -52,7 +52,8 @@ func guestAttach(m *base.Module, vm *hostvm.VM) error {
 type guestImports struct {
 	*guestCalls
 	// ctx carries the engineInstance.
-	ctx context.Context
+	ctx  context.Context
+	inst *engineInstance
 }
 
 // guestModule is the running PHP, as host functions see it.

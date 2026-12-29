@@ -295,10 +295,9 @@ func (s *codecScope) make(t reflect.Type) (*codec, error) {
 	return nil, fmt.Errorf("%s has no PHP type; give it one with ext.Convert", t)
 }
 
-// codecTooBig is the error for an integer that PHP would cut short. PHP
-// runs as a 32-bit program, so PHP_INT_MAX is 2147483647.
+// codecTooBig is the error for an unsigned integer above PHP_INT_MAX.
 func codecTooBig(v reflect.Value) error {
-	return &codecRange{message: fmt.Sprintf("%d does not fit in a PHP int, which has 32 bits; return a string or a float", v.Interface())}
+	return &codecRange{message: fmt.Sprintf("%d does not fit in a PHP int; return a string or a float", v.Interface())}
 }
 
 func codecInt(t reflect.Type) *codec {
@@ -318,9 +317,6 @@ func codecInt(t reflect.Type) *codec {
 			return nil
 		},
 		encode: func(_ *conversion, w *wireWriter, v reflect.Value) error {
-			if v.Int() != int64(int32(v.Int())) {
-				return codecTooBig(v)
-			}
 			w.integer(v.Int())
 			return nil
 		},
@@ -346,7 +342,7 @@ func codecUint(t reflect.Type) *codec {
 			return nil
 		},
 		encode: func(_ *conversion, w *wireWriter, v reflect.Value) error {
-			if v.Uint() > math.MaxInt32 {
+			if v.Uint() > math.MaxInt64 {
 				return codecTooBig(v)
 			}
 			w.integer(int64(v.Uint()))
@@ -510,8 +506,6 @@ func (s *codecScope) dict(t reflect.Type) (*codec, error) {
 					case !intKey:
 						w.string(k.String())
 						name = strconv.Quote(k.String())
-					case k.Int() != int64(int32(k.Int())):
-						return codecTooBig(k)
 					default:
 						w.integer(k.Int())
 						name = strconv.FormatInt(k.Int(), 10)

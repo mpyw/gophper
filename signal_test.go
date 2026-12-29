@@ -5,6 +5,7 @@ package gophper_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"syscall"
@@ -234,5 +235,80 @@ func TestSignalBlockedAndWaitedForLives(t *testing.T) {
 		echo "alive\n";`, syscall.SIGUSR1)
 	if exit != 0 || out != "ready\ngot 10\nalive\n" {
 		t.Errorf("exit %d\n%s", exit, out)
+	}
+}
+
+// TestSignalDied tells a signal from an exit() with the same code.
+func TestSignalDied(t *testing.T) {
+	for _, tc := range []struct {
+		code string
+		exit int
+		died os.Signal
+	}{
+		{`posix_kill(getmypid(), SIGKILL);`, 128 + 9, syscall.SIGKILL},
+		{`posix_kill(getmypid(), SIGUSR1);`, 128 + 10, syscall.SIGUSR1},
+		{`pcntl_signal(SIGUSR1, SIG_IGN); posix_kill(getmypid(), SIGUSR1);`, 0, nil},
+		{`exit(143);`, 143, nil},
+	} {
+		var died os.Signal
+		exit, err := newTestEngine(t).RunCLI(context.Background(), gophper.Options{
+			Args: []string{"-r", tc.code},
+			Died: func(sig os.Signal) { died = sig },
+		})
+		if err != nil || exit != tc.exit || died != tc.died {
+			t.Errorf("%s: exit %d, died of %v, %v; want %d, %v", tc.code, exit, died, err, tc.exit, tc.died)
+		}
+	}
+}
+
+// TestSignalDuringInput sends a signal while the script waits for input that
+// does not come, as Ctrl-C at a prompt does.
+func TestSignalDuringInput(t *testing.T) {
+	for _, tt := range []struct {
+		name, code string
+		sig        os.Signal
+		want       string
+		exit       int
+	}{
+		{"default action", `fgets(STDIN); echo "went on";`, syscall.SIGTERM, "", 128 + 15},
+		{"handler", `pcntl_signal(SIGUSR1, function () { echo "handled "; }, false); var_dump(fgets(STDIN));`, syscall.SIGUSR1, "handled bool(false)", 0},
+		// As native PHP: the read goes on, and the handler runs after it.
+		{"handler that restarts", `pcntl_signal(SIGUSR1, function () { echo "handled "; exit(3); }); pcntl_alarm(1); fgets(STDIN);`, syscall.SIGUSR1, "", 128 + 14},
+		{"select", `pcntl_signal(SIGUSR1, function () { echo "handled "; }); $r = [STDIN]; $w = $e = null; var_dump(@stream_select($r, $w, $e, null));`, syscall.SIGUSR1, "handled bool(false)", 0},
+		{"php://stdin", `file_get_contents("php://stdin"); echo "went on";`, syscall.SIGINT, "", 128 + 2},
+		{"readline", `readline("> "); echo "went on";`, syscall.SIGTERM, "> ", 128 + 15},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r, w, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = errors.Join(r.Close(), w.Close()) }() // The test is over.
+			signals := make(chan os.Signal, 1)
+			out := &signalBuffer{ready: make(chan struct{})}
+			go func() {
+				<-out.ready
+				time.Sleep(200 * time.Millisecond) // until it waits
+				signals <- tt.sig
+			}()
+			// Input ends a run that no signal reaches.
+			late := time.AfterFunc(20*time.Second, func() { _ = w.Close() })
+			defer late.Stop()
+			exit, err := newTestEngine(t).RunCLI(context.Background(), gophper.Options{
+				Args:    []string{"-r", `pcntl_async_signals(true); echo "ready\n"; ` + tt.code},
+				Stdin:   r,
+				Stdout:  out,
+				Stderr:  out,
+				FS:      gophper.NewFSConfig(),
+				Signals: signals,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.TrimSpace(strings.TrimPrefix(out.String(), "ready\n"))
+			if got != strings.TrimSpace(tt.want) || exit != tt.exit {
+				t.Errorf("exit %d, %q; want exit %d, %q", exit, got, tt.exit, tt.want)
+			}
+		})
 	}
 }

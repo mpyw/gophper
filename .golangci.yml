@@ -56,9 +56,11 @@ linters:
             - github.com/mpyw/gophper-wasm/php$
             - github.com/mpyw/gophper-wasm/php/base$
             - github.com/mpyw/gophper/internal/hostfs$
+            - github.com/mpyw/gophper/internal/hostipc$
             - github.com/mpyw/gophper/internal/hostnet$
             - github.com/mpyw/gophper/internal/hostproc$
             - github.com/mpyw/gophper/internal/hostsys$
+            - github.com/mpyw/gophper/internal/hosttty$
             - github.com/mpyw/gophper/internal/hostfn$
             - github.com/mpyw/gophper/internal/wasi$
             - github.com/mpyw/gophper/internal/hostsig$
@@ -143,7 +145,16 @@ linters:
             - $gostd
             - github.com/mpyw/gophper/internal/wasi$
 
-        # Sockets and DNS for the guest: the standard library only.
+        # System V IPC for the guest.
+        hostipc:
+          list-mode: strict
+          files:
+            - "**/internal/hostipc/*.go"
+          allow:
+            - $gostd
+            - github.com/mpyw/gophper/internal/wasi$
+
+        # Sockets and DNS for the guest.
         hostnet:
           list-mode: strict
           files:
@@ -153,6 +164,7 @@ linters:
             - github.com/mpyw/gophper/internal/wasi$
             - github.com/mpyw/gophper/internal/hostpath$
             - golang.org/x/sys/windows$
+            - golang.org/x/sys/unix$
 
         # Child processes for the guest. Pipes and sockets come from hostnet.
         hostproc:
@@ -183,6 +195,18 @@ linters:
             - $gostd
             - github.com/mpyw/gophper/internal/wasi$
             - github.com/mpyw/gophper/internal/hostpath$
+            - golang.org/x/sys/unix$
+            - golang.org/x/sys/windows$
+
+        # The terminal of the line editor.
+        hosttty:
+          list-mode: strict
+          files:
+            - "**/internal/hosttty/*.go"
+          allow:
+            - $gostd
+            - github.com/mpyw/gophper/internal/wasi$
+            - golang.org/x/sys/unix$
             - golang.org/x/sys/windows$
 
         # The file system PHP sees, from the caller's mounts.
@@ -209,5 +233,7 @@ linters:
             - github.com/mpyw/gophper/internal/wasi$
             # What internal/hostfs returns.
             - github.com/mpyw/gophper-wasm/php/base$
+            # Terminals and socket options that a test sets up.
+            - golang.org/x/sys/unix$
             # The adapter structs that a test of the DNS servers on Windows fills.
             - golang.org/x/sys/windows$

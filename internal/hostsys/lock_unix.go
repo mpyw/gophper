@@ -15,6 +15,19 @@ var errSystemLockBusy = errors.New("hostsys: the file is locked")
 
 // systemLockFile tries a flock(2) operation without waiting.
 func systemLockFile(f *os.File, op int32) error {
+	sc, err := f.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var ferr error
+	if err := sc.Control(func(fd uintptr) { ferr = systemLockDescriptor(fd, op) }); err != nil {
+		return err
+	}
+	return ferr
+}
+
+// systemLockDescriptor is systemLockFile for a descriptor.
+func systemLockDescriptor(fd uintptr, op int32) error {
 	how := syscall.LOCK_UN
 	switch op {
 	case systemLockShared:
@@ -22,16 +35,9 @@ func systemLockFile(f *os.File, op int32) error {
 	case systemLockExclusive:
 		how = syscall.LOCK_EX | syscall.LOCK_NB
 	}
-	sc, err := f.SyscallConn()
-	if err != nil {
-		return err
-	}
-	var ferr error
-	if err := sc.Control(func(fd uintptr) { ferr = syscall.Flock(int(fd), how) }); err != nil {
-		return err
-	}
-	if errors.Is(ferr, syscall.EWOULDBLOCK) {
+	err := syscall.Flock(int(fd), how)
+	if errors.Is(err, syscall.EWOULDBLOCK) {
 		return errSystemLockBusy
 	}
-	return ferr
+	return err
 }

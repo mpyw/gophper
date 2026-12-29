@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && (hostnet_portable || !(linux || darwin || freebsd))
 
 //declscope:namespace socket
 
@@ -60,16 +60,16 @@ func socketExhaustFDs(t *testing.T, free int) func() {
 // left, with an errno for PHP.
 func TestSocketNoFDs(t *testing.T) {
 	h := newSocketHarness(t)
-	h.open(10, socketUDP)
+	h.open(10, socketTestUDP)
 	for _, tt := range []struct {
 		name string
 		free int
 		do   func() int32
 	}{
 		{"pipe_open", 0, func() int32 { return h.x.pipeOpen(h.ctx, 1, 2) }},
-		{"sock_pair", 0, func() int32 { return h.x.pair(h.ctx, 1, 2) }},
+		{"sock_pair", 0, func() int32 { return h.x.pair(h.ctx, 1, 2, socketTypeStream, 0) }},
 		// socketpair(2) takes both, and then no fd is left for the dup.
-		{"sock_pair's dup", 2, func() int32 { return h.x.pair(h.ctx, 1, 2) }},
+		{"sock_pair's dup", 2, func() int32 { return h.x.pair(h.ctx, 1, 2, socketTypeStream, 0) }},
 		// sendto(2) on an unbound socket binds it first.
 		{"sendto unbound", 0, func() int32 { return -h.send(10, "x", "127.0.0.1:9", 0) }},
 	} {

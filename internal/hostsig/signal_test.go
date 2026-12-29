@@ -235,3 +235,26 @@ func TestSignalsGraceLosesToTake(t *testing.T) {
 		t.Errorf("canceled %v, terminated %d", run.canceled.Load(), s.Terminated())
 	}
 }
+
+// TestSignalsFork copies what the script set up, and not what is pending.
+func TestSignalsFork(t *testing.T) {
+	run := newTestRun(context.Background())
+	s := NewSignals(run)
+	s.handled, s.ignored = 1<<10, 1<<17
+	s.Deliver(10)
+	s.SetAlarm(60)
+	defer s.Stop()
+	child := newTestRun(context.Background())
+	c := s.Fork(child)
+	if c.Pending() || c.alarm != nil || !c.Ignored(17) || c.Ignored(10) || c.Ignored(15) {
+		t.Errorf("pending %v, alarm %v, ignored %b", c.Pending(), c.alarm, c.ignored)
+	}
+	c.Deliver(10)
+	if !c.Pending() || child.woken.Load() != 1 || run.woken.Load() != 1 {
+		t.Errorf("pending %v, woken %d and %d", c.Pending(), child.woken.Load(), run.woken.Load())
+	}
+	c.ignored = 0
+	if !s.Ignored(17) {
+		t.Error("the child changed its parent")
+	}
+}

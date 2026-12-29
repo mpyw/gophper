@@ -143,7 +143,7 @@ func extensionRandom(r *rand.Rand, depth int) any {
 	case 1:
 		return r.IntN(2) == 0
 	case 2:
-		return int64(int32(r.Uint32())) >> r.IntN(32)
+		return int64(r.Uint64()) >> r.IntN(64)
 	case 3:
 		return math.Ldexp(r.Float64()-0.5, r.IntN(2000)-1000)
 	case 4, 5:
@@ -156,7 +156,7 @@ func extensionRandom(r *rand.Rand, depth int) any {
 		// Not a list, whatever the keys are.
 		m := map[string]any{"k": extensionRandom(r, depth-1)}
 		for range r.IntN(5) {
-			m[strconv.Itoa(int(int32(r.Uint32())>>r.IntN(32)))] = extensionRandom(r, depth-1)
+			m[strconv.FormatInt(int64(r.Uint64())>>r.IntN(64), 10)] = extensionRandom(r, depth-1)
 			m[fmt.Sprintf("%q", rune(r.IntN(0x3000)))] = extensionRandom(r, depth-1)
 		}
 		return m

@@ -290,9 +290,9 @@ func stubValue(r *wireReader) string {
 		return "true"
 	case wireInt:
 		n := int64(r.u64())
-		if n == math.MinInt32 {
-			// Written out, it is a float: PHP negates 2147483648.
-			return "-2147483647 - 1"
+		if n == math.MinInt64 {
+			// Written out, it is a float: PHP negates 9223372036854775808.
+			return "-9223372036854775807 - 1"
 		}
 		return strconv.FormatInt(n, 10)
 	case wireFloat:

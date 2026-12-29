@@ -31,12 +31,8 @@ try {
     echo "finally: ok\n";
 }
 
-try {
-    $f = new Fiber(fn () => Fiber::suspend(1));
-    $f->start();
-} catch (Throwable $e) {
-    echo "fiber: ", get_class($e), ": ", $e->getMessage(), "\n";
-}
+$f = new Fiber(fn () => print('fiber: ' . Fiber::suspend('suspended') . "\n"));
+$f->resume($f->start());
 
 echo "preg: ", preg_replace('/(\w+) (\w+)/u', '$2 $1', 'hello wörld'), "\n";
 echo "json: ", json_encode(['a' => 1, 'b' => [true, null, 1.5]], JSON_THROW_ON_ERROR), "\n";

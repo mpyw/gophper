@@ -4,48 +4,94 @@ package gophper
 
 import (
 	"context"
-	"os"
+	"errors"
+	"fmt"
 	"time"
 
+	"github.com/mpyw/gophper-wasm/php/base"
+
 	"github.com/mpyw/gophper/internal/hostfn"
+	"github.com/mpyw/gophper/internal/hostipc"
 	"github.com/mpyw/gophper/internal/hostnet"
 	"github.com/mpyw/gophper/internal/hostproc"
 	"github.com/mpyw/gophper/internal/hostsig"
 	"github.com/mpyw/gophper/internal/hostsys"
+	"github.com/mpyw/gophper/internal/hosttty"
 	"github.com/mpyw/gophper/internal/hostvm"
 )
 
 // engineInstance is the host side of one running PHP instance: the state
 // of each package of host functions. The VM is the wasi.Run they share.
 type engineInstance struct {
+	family    *engineFamily
+	wasi      *base.WasiStubs
 	vm        *hostvm.VM
 	signals   *hostsig.Signals
 	sockets   *hostnet.Sockets
 	processes *hostproc.Processes
 	system    *hostsys.System
+	ranges    *hostsys.Range
+	tty       *hosttty.TTY
+	ipc       *hostipc.IPC
 	functions *hostfn.Session
 	// extensions is what functions runs.
 	extensions *extensionRun
+	fibers     *fiberSet
 }
 
-func newEngineInstance(ctx context.Context, cancel context.CancelFunc, binDir string, opts Options, extensions *extensionSet) *engineInstance {
+func newEngineInstance(ctx context.Context, cancel context.CancelFunc, binDir string, family *engineFamily, w *base.WasiStubs, extensions *extensionSet, create *hostsys.SystemCreate) *engineInstance {
+	opts := family.opts
 	vm := hostvm.NewVM(ctx, cancel)
-	inst := &engineInstance{vm: vm, signals: hostsig.NewSignals(vm)}
+	inst := &engineInstance{family: family, wasi: w, vm: vm, signals: hostsig.NewSignals(vm), fibers: newFiberSet()}
 	vm.Pending = inst.signals.Pending
 	hostPath := opts.HostPath
 	if hostPath == nil {
 		hostPath = func(string) (string, bool, bool) { return "", false, false }
 	}
 	inst.sockets = hostnet.NewSockets(vm, hostnet.SocketsHostPath(hostPath), opts.Network)
+	inst.sockets.Descriptor = w.HostDescriptor
 	inst.processes = hostproc.NewProcesses(vm, inst.sockets, opts.Processes, hostPath, binDir, opts.Stdin, opts.Stdout, opts.Stderr)
-	inst.system = hostsys.NewSystem(vm, hostPath)
+	inst.processes.Descriptor = w.HostDescriptor
+	inst.processes.Signals = inst.signals
+	inst.tty = hosttty.NewTTY(vm, [3]any{opts.Stdin, opts.Stdout, opts.Stderr})
+	inst.system = hostsys.NewSystem(vm, hostPath, w.HostDescriptor, create)
+	inst.ranges = hostsys.NewRange(hostPath, w.HostDescriptor)
+	// Objects of System V IPC outlive the run, for others to use. That is
+	// for a script that may do so on the host too, with a process.
+	var namespace *hostipc.Namespace
+	if opts.Processes {
+		namespace = hostipc.SharedNamespace
+	}
+	inst.ipc = hostipc.NewIPC(vm, namespace)
+	inst.extensions = &extensionRun{set: extensions}
+	inst.functions = inst.newFunctions(ctx, opts)
+	return inst
+}
+
+// newFunctions returns the session that runs i.extensions.
+func (i *engineInstance) newFunctions(ctx context.Context, opts Options) *hostfn.Session {
 	current := func() context.Context { return ctx }
 	if opts.RequestContext != nil {
 		current = opts.RequestContext
 	}
-	inst.extensions = &extensionRun{set: extensions}
-	inst.functions = hostfn.NewSession(inst.extensions, current, vm.TimedOut, engineFunctionGrace)
-	return inst
+	return hostfn.NewSession(i.extensions, current, i.vm.TimedOut, engineFunctionGrace)
+}
+
+// close lets go of all that the instance has, once PHP has ended.
+func (i *engineInstance) close() error {
+	i.vm.Stop()
+	i.signals.Stop()
+	err := i.functions.Close()
+	if err != nil {
+		err = fmt.Errorf("php: %w", err)
+	}
+	i.system.Close()
+	i.tty.Close()
+	i.ipc.Close()
+	i.sockets.Close()
+	err = errors.Join(err, i.wasi.CloseAll())
+	i.ranges.Close() // After the files: see hostsys.Range.Close.
+	return err
 }
 
 // engineFunctionGrace is how long a Go function may go on once its context
@@ -69,19 +115,5 @@ func engineFrom[T any](part func(*engineInstance) T) func(context.Context) T {
 		}
 		var zero T
 		return zero
-	}
-}
-
-// forwardSignals delivers what arrives on ch until done is closed.
-func (i *engineInstance) forwardSignals(ch <-chan os.Signal, done <-chan struct{}) {
-	for {
-		select {
-		case sig := <-ch:
-			if n, ok := hostproc.ProcessSignalNumber(sig); ok {
-				i.signals.Deliver(n)
-			}
-		case <-done:
-			return
-		}
 	}
 }

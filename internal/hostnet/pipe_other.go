@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && (hostnet_portable || !(linux || darwin || freebsd))
 
 //declscope:namespace socket
 

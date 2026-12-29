@@ -176,7 +176,7 @@ ValueError: ages(): Argument #1 ($ages)["b"] must be between 0 and 255
 null
 ValueError: pair(): Argument #1 ($pair) must have 2 elements, 1 given
 ValueError: byte(): Argument #1 ($b) must be between 0 and 255
-ValueError: small(): Return value: 9223372036854775808 does not fit in a PHP int, which has 32 bits; return a string or a float
+ValueError: small(): Return value: 9223372036854775808 does not fit in a PHP int; return a string or a float
 TypeError: wrong(): Return value must be of type int, string returned
 Error: chan(): Return value: chan int has no PHP type; give it one with ext.Convert
 DomainException: wrapped: inner

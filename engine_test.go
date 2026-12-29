@@ -47,7 +47,7 @@ func TestSmoke(t *testing.T) {
 		"hooks: 100.0 C\n",
 		"pipe: H 3\n",
 		"generator: {\"1\":1,\"2\":4,\"3\":9}\n",
-		"fiber: Exception: Fibers are not supported on this platform\n",
+		"fiber: suspended\n",
 		"date: 2026-10-09T21:00:00+09:00\n",
 		"password: ok\n",
 		"file: written by wasm (16 bytes)\n",

@@ -23,6 +23,8 @@ type goValue struct {
 	fresh bool
 	// waiting is the place in extensionRun.released.
 	waiting int
+	// owners counts the PHP instances that have the value. Nil means one.
+	owners *atomic.Int32
 
 	closure *goClosure
 	iter    *goIterator
@@ -40,13 +42,22 @@ type goClosure struct {
 type goIterator struct {
 	next func() (any, any, bool)
 	stop func()
-	//declscope:private
-	busy  atomic.Bool
+	// state is what a copy of PHP shares.
+	state *goIteratorState
 	key   *codec // nil counts
 	value *codec
 	conv  *conversion
 	// failing means that the second value is an error.
 	failing bool
+}
+
+//declscope:shared
+type goIteratorState struct {
+	//declscope:private
+	busy atomic.Bool
+	// count is the next key, where the iterator has none. Whoever is busy
+	// has it.
+	//
 	//declscope:private
 	count int64
 }
@@ -62,6 +73,8 @@ type goStream struct {
 	err error
 	//declscope:private
 	closed bool
+	// owners is goValue.owners.
+	owners *atomic.Int32
 }
 
 // pointer returns the value as a pointer to a class of its chain, or an
@@ -98,23 +111,33 @@ func (v *goValue) chain(f func(c *classBound, p reflect.Value)) {
 //
 //declscope:shared
 func (v *goValue) free() {
+	if v.stream != nil {
+		_ = v.stream.close() // PHP is not there to hear of it.
+		return
+	}
+	if v.owners != nil && v.owners.Add(-1) > 0 {
+		return
+	}
 	v.chain(func(c *classBound, p reflect.Value) {
 		if c.release.IsValid() && !c.release.IsNil() {
 			c.release.Call([]reflect.Value{p})
 		}
 	})
 	// An iterator that did not stop in time still runs.
-	if v.iter != nil && !v.iter.busy.Load() {
+	if v.iter != nil && !v.iter.state.busy.Load() {
 		v.iter.stop()
-	}
-	if v.stream != nil {
-		_ = v.stream.close() // PHP is not there to hear of it.
 	}
 }
 
 func (s *goStream) close() error {
-	if c, ok := s.any.(io.Closer); ok && !s.closed {
-		s.closed = true
+	if s.closed {
+		return nil
+	}
+	s.closed = true
+	if s.owners != nil && s.owners.Add(-1) > 0 {
+		return nil // Another PHP instance still has it open.
+	}
+	if c, ok := s.any.(io.Closer); ok {
 		return c.Close()
 	}
 	return nil
@@ -124,12 +147,14 @@ func (s *goStream) close() error {
 //
 //declscope:shared
 func (i *goIterator) advance(out *wireWriter) error {
-	if i.busy.Swap(true) {
+	if i.state.busy.Swap(true) {
 		// Its own Go function asked for the next value, through PHP.
 		return &throwError{"Error", "Cannot resume an already running iterator"}
 	}
 	k, v, ok := i.next()
-	i.busy.Store(false)
+	count := i.state.count
+	i.state.count++
+	i.state.busy.Store(false)
 	if !ok {
 		out.tag(wireNull)
 		return nil
@@ -142,8 +167,7 @@ func (i *goIterator) advance(out *wireWriter) error {
 		k, v = nil, k
 	}
 	if i.key == nil {
-		key.integer(i.count)
-		i.count++
+		key.integer(count)
 	} else if err := i.key.encode(i.conv, key, runValueOf(i.key, k)); err != nil {
 		return runIteratorError("key", err)
 	}

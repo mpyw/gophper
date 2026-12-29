@@ -62,6 +62,9 @@ func main() {
 		if msg := strings.TrimSpace(err.Error()); msg != "" {
 			logf(os.Stderr, "gophper: %s\n", msg)
 		}
+		if php, ok := errors.AsType[phpExit](err); ok && php.signal != nil {
+			dieOf(php.signal)
+		}
 		os.Exit(exit.ExitCode())
 	case err != nil:
 		logf(os.Stderr, "gophper: %v\n", err)
@@ -509,6 +512,7 @@ func phpAction(ctx context.Context, cmd *cli.Command) (err error) {
 	signals := make(chan os.Signal, 8)
 	signal.Notify(signals, phpSignals...)
 	defer signal.Stop(signals)
+	var died os.Signal
 	code, err := engine.RunCLI(context.WithoutCancel(ctx), gophper.Options{
 		Args:   guestArgs(cmd.Args().Slice()),
 		Env:    guestEnv(os.Environ()),
@@ -522,14 +526,21 @@ func phpAction(ctx context.Context, cmd *cli.Command) (err error) {
 		Processes: true,
 		Network:   true,
 		Signals:   signals,
+		Died:      func(sig os.Signal) { died = sig },
 	})
 	if err != nil {
 		return err
 	}
 	if code != 0 {
-		return cli.Exit("", code)
+		return phpExit{cli.Exit("", code), died}
 	}
 	return nil
+}
+
+// phpExit is the exit code of PHP, and the signal that ended it, or nil.
+type phpExit struct {
+	cli.ExitCoder
+	signal os.Signal
 }
 
 // guestArgs writes host paths in the arguments as PHP sees them, so that

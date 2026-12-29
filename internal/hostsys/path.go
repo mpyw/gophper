@@ -74,17 +74,7 @@ func (x systemPathExports) chmod(ctx context.Context, m wasi.Module, pathPtr, pa
 	case !writable:
 		return wasi.EROFS
 	}
-	fm := fs.FileMode(mode) & fs.ModePerm
-	if mode&0o4000 != 0 {
-		fm |= fs.ModeSetuid
-	}
-	if mode&0o2000 != 0 {
-		fm |= fs.ModeSetgid
-	}
-	if mode&0o1000 != 0 {
-		fm |= fs.ModeSticky
-	}
-	return systemErrno(os.Chmod(host, fm))
+	return systemErrno(os.Chmod(host, systemFileMode(mode)))
 }
 
 // chown changes the owner. -1 keeps the uid or the gid, as chown(2) does.
@@ -100,6 +90,23 @@ func (x systemPathExports) chown(ctx context.Context, m wasi.Module, pathPtr, pa
 		return systemErrno(os.Chown(host, int(uid), int(gid)))
 	}
 	return systemErrno(os.Lchown(host, int(uid), int(gid)))
+}
+
+// systemFileMode converts the permission bits of st_mode to a FileMode.
+//
+//declscope:shared // system.go gives new files theirs
+func systemFileMode(bits int32) fs.FileMode {
+	fm := fs.FileMode(bits) & fs.ModePerm
+	if bits&0o4000 != 0 {
+		fm |= fs.ModeSetuid
+	}
+	if bits&0o2000 != 0 {
+		fm |= fs.ModeSetgid
+	}
+	if bits&0o1000 != 0 {
+		fm |= fs.ModeSticky
+	}
+	return fm
 }
 
 // systemModeBits converts a FileMode to the permission bits of st_mode.

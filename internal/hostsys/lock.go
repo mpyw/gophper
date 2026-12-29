@@ -28,8 +28,11 @@ type systemLockExports struct {
 	from func(context.Context) *System
 }
 
-// lock does flock(2) on the host file at path, for the guest fd. Each guest
-// fd has its own host file, so two fds conflict as two open files do.
+// lock does flock(2) for the guest fd, whose file is at path. The host's own
+// descriptor of the file takes it. A lock belongs to an open file, so a copy
+// of the guest shares it, and two fds of one path conflict.
+//
+// A descriptor that the host cannot lock has another file opened for it.
 func (x systemLockExports) lock(ctx context.Context, m wasi.Module, fd int32, pathPtr, pathLen uint32, op int32) int32 {
 	s := x.from(ctx)
 	b, _ := m.Memory().Read(pathPtr, pathLen)
@@ -38,6 +41,9 @@ func (x systemLockExports) lock(ctx context.Context, m wasi.Module, fd int32, pa
 	s.mu.Lock()
 	f := s.locks[fd]
 	s.mu.Unlock()
+	if h, ok := s.descriptor(fd); ok && f == nil {
+		return s.lockDescriptor(h, op)
+	}
 	if op&systemLockUnlock != 0 {
 		if f != nil {
 			// Closing the file releases the lock too, so neither error
@@ -70,31 +76,51 @@ func (x systemLockExports) lock(ctx context.Context, m wasi.Module, fd int32, pa
 		s.locks[fd] = f
 		s.mu.Unlock()
 	}
+	errno, err := s.acquire(op, func(how int32) error { return systemLockFile(f, how) })
+	if err != nil && opened {
+		_ = f.Close() // The lock error wins.
+		return errno
+	}
+	// Kept without the lock too, for unlock and close to find.
+	keep()
+	return errno
+}
+
+// lockDescriptor does the operation op on a descriptor of the host's.
+func (s *System) lockDescriptor(h uintptr, op int32) int32 {
+	switch {
+	case op&systemLockUnlock != 0:
+		if err := systemLockDescriptor(h, systemLockUnlock); err != nil {
+			return wasi.EIO
+		}
+		return 0
+	case op&(systemLockShared|systemLockExclusive) == 0:
+		return wasi.EINVAL
+	}
+	errno, _ := s.acquire(op, func(how int32) error { return systemLockDescriptor(h, how) })
+	return errno
+}
+
+// acquire tries to lock until that works, or op tells not to wait. err is
+// not nil if the host cannot lock at all.
+func (s *System) acquire(op int32, try func(how int32) error) (errno int32, err error) {
 	intr := s.run.Interruption()
 	for {
-		err := systemLockFile(f, op&(systemLockShared|systemLockExclusive))
+		err := try(op & (systemLockShared | systemLockExclusive))
 		switch {
 		case err == nil:
-			keep()
-			return 0
+			return 0, nil
 		case !errors.Is(err, errSystemLockBusy):
-			if opened {
-				_ = f.Close() // The lock error wins.
-			}
-			// A file kept from before stays, for unlock and close to find.
-			return wasi.EIO
+			return wasi.EIO, err
 		case op&systemLockNonblock != 0:
-			keep()
-			return wasi.EAGAIN
+			return wasi.EAGAIN, nil
 		}
 		select {
 		case <-time.After(systemLockPoll):
 		case <-intr:
-			keep()
-			return wasi.EINTR
+			return wasi.EINTR, nil
 		case <-s.run.Context().Done():
-			keep()
-			return wasi.EIO
+			return wasi.EIO, nil
 		}
 	}
 }

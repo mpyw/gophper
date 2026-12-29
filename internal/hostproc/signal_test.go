@@ -21,17 +21,17 @@ func TestProcessHostSignal(t *testing.T) {
 		{0, nil, false},
 		{64, nil, false},
 	} {
-		got, ok := processHostSignal(tt.linux)
+		got, ok := ProcessHostSignal(tt.linux)
 		if got != tt.want || ok != tt.ok {
-			t.Errorf("processHostSignal(%d) = %v, %v, want %v, %v", tt.linux, got, ok, tt.want, tt.ok)
+			t.Errorf("ProcessHostSignal(%d) = %v, %v, want %v, %v", tt.linux, got, ok, tt.want, tt.ok)
 		}
 	}
 	if runtime.GOOS == "windows" {
 		return
 	}
 	// Linux numbers, whatever the host numbers them: SIGUSR1 is 30 on macOS.
-	if got, ok := processHostSignal(10); !ok || got.String() != "user defined signal 1" {
-		t.Errorf("processHostSignal(10) = %v, %v, want SIGUSR1", got, ok)
+	if got, ok := ProcessHostSignal(10); !ok || got.String() != "user defined signal 1" {
+		t.Errorf("ProcessHostSignal(10) = %v, %v, want SIGUSR1", got, ok)
 	}
 	if n, ok := ProcessSignalNumber(processSignalByLinuxUnix[10]); !ok || n != 10 {
 		t.Errorf("ProcessSignalNumber(SIGUSR1) = %d, %v, want 10", n, ok)
@@ -78,7 +78,7 @@ func TestProcessSignalNumber(t *testing.T) {
 		ok   bool
 	}{
 		{syscall.SIGTERM, 15, true},
-		{syscall.SIGSEGV, 0, false},
+		{syscall.Signal(99), 0, false},
 		{processOtherSignal{}, 0, false},
 	} {
 		if n, ok := ProcessSignalNumber(tt.sig); n != tt.want || ok != tt.ok {

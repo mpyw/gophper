@@ -1,3 +1,5 @@
+//go:build hostnet_portable || !(linux || darwin || freebsd)
+
 //declscope:namespace socket
 
 package hostnet
@@ -7,6 +9,8 @@ import (
 	"errors"
 	"net"
 	"os"
+
+	"github.com/mpyw/gophper/internal/wasi"
 )
 
 // Pipes for PHP. gophper-wasm's compat/gophper_proc.c implements pipe(2)
@@ -29,28 +33,31 @@ func (x socketExports) pipeOpen(ctx context.Context, readFD, writeFD int32) int3
 	if err != nil {
 		return errnoFrom(err)
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	t.shared.mu.Lock()
+	defer t.shared.mu.Unlock()
 	t.entries[readFD] = &socketEntry{kind: socketUnix, conn: socketPipeConn{r}, pipe: socketPipeRead, lazy: true, shutWrite: true}
 	t.entries[writeFD] = &socketEntry{kind: socketUnix, conn: socketPipeConn{w}, pipe: socketPipeWrite, lazy: true}
 	return 0
 }
 
 // pair makes the guest fds a and b a connected pair of Unix stream sockets.
-func (x socketExports) pair(ctx context.Context, a, b int32) int32 {
+func (x socketExports) pair(ctx context.Context, a, b, typ, protocol int32) int32 {
 	t := x.from(ctx)
+	if typ != socketTypeStream || protocol != 0 {
+		return wasi.EPROTONOSUPPORT
+	}
 	ca, cb, err := socketPair()
 	if err != nil {
 		return errnoFrom(err)
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.entries[a] = &socketEntry{kind: socketUnix, conn: ca, lazy: true}
-	t.entries[b] = &socketEntry{kind: socketUnix, conn: cb, lazy: true}
+	t.shared.mu.Lock()
+	defer t.shared.mu.Unlock()
+	t.entries[a] = &socketEntry{kind: socketUnix, family: socketFamilyUnix, typ: typ, conn: ca, lazy: true}
+	t.entries[b] = &socketEntry{kind: socketUnix, family: socketFamilyUnix, typ: typ, conn: cb, lazy: true}
 	return 0
 }
 
-// startReading starts reading a lazy end ahead. t.mu must be held.
+// startReading starts reading a lazy end ahead. t.shared.mu must be held.
 func (t *Sockets) startReading(e *socketEntry) {
 	if e.reading || !e.lazy || e.pipe == socketPipeWrite || e.closed {
 		return
@@ -75,8 +82,8 @@ func (t *Sockets) startReading(e *socketEntry) {
 // A pipe end is returned as is: the child is started within the host call,
 // and the guest closes its own end only afterwards.
 func (t *Sockets) ChildFile(fd int32) (*os.File, func(), error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	t.shared.mu.Lock()
+	defer t.shared.mu.Unlock()
 	e := t.entries[fd]
 	if e == nil || e.closed {
 		return nil, nil, os.ErrClosed

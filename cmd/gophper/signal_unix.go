@@ -13,4 +13,6 @@ import (
 var phpSignals = []os.Signal{
 	syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT,
 	syscall.SIGUSR1, syscall.SIGUSR2, syscall.SIGWINCH,
+	// Go's runtime drops these without a word, where they end a native php.
+	syscall.SIGALRM, syscall.SIGVTALRM, syscall.SIGXCPU,
 }

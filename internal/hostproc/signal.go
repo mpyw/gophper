@@ -19,8 +19,8 @@ var processSignalByLinux = map[int32]syscall.Signal{
 	15: syscall.SIGTERM,
 }
 
-// processHostSignal returns the host signal for a Linux signal number.
-func processHostSignal(sig int32) (os.Signal, bool) {
+// ProcessHostSignal returns the host signal for a Linux signal number.
+func ProcessHostSignal(sig int32) (os.Signal, bool) {
 	if s, ok := processSignalByLinux[sig]; ok {
 		return s, true
 	}

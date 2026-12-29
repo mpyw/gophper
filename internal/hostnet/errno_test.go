@@ -30,7 +30,7 @@ func TestErrnoFrom(t *testing.T) {
 		{&net.OpError{Op: "dial", Err: context.Canceled}, wasi.EINTR},
 		{&net.OpError{Op: "dial", Err: &net.DNSError{Err: "no such host", Name: "x.invalid", IsNotFound: true}}, wasi.EHOSTUNREACH},
 		{errors.New("anything else"), wasi.EIO},
-		{syscall.EPERM, wasi.EACCES},
+		{syscall.EPERM, wasi.EPERM},
 	} {
 		if got := errnoFrom(c.err); got != c.want {
 			t.Errorf("errnoFrom(%v) = %d, want %d", c.err, got, c.want)

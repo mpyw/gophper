@@ -272,9 +272,10 @@ func TestProcessAbsolutePath(t *testing.T) {
 	}
 }
 
-// TestProcessReadAheadSocket refuses a socket end that PHP has read from:
-// what was read ahead would be lost to the child. The program is this test
-// binary, which every OS can run, but it never starts.
+// TestProcessReadAheadSocket passes a socket end that PHP has read from. On
+// Windows, what was read ahead would be lost to the child, so it is refused.
+// Elsewhere nothing is read ahead. The program is this test
+// binary, which every OS can run.
 func TestProcessReadAheadSocket(t *testing.T) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -284,9 +285,9 @@ func TestProcessReadAheadSocket(t *testing.T) {
 		[$a, $b] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
 		fwrite($b, "x");
 		echo fread($a, 1), " ";
-		var_dump(@proc_open([%q, "-test.run=^$"], [0 => $a], $pipes));
+		var_dump(is_resource(@proc_open([%q, "-test.run=^$"], [0 => $a, 1 => ["null"]], $pipes)));
 	`, gophper.HostToGuest(exe)))
-	if code != 0 || out != "x bool(false)\n" {
+	if code != 0 || out != fmt.Sprintf("x bool(%v)\n", runtime.GOOS != "windows") {
 		t.Errorf("exit %d: %q", code, out)
 	}
 }

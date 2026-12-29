@@ -34,7 +34,7 @@ func TestProcessKillWindows(t *testing.T) {
 	if got := x.kill(ctx, pid, 9); got != 0 {
 		t.Errorf("SIGKILL: errno %d", got)
 	}
-	if got := x.wait(ctx, m, pid, 0, 64); got != pid {
+	if got := x.wait(ctx, m, pid, 0, 64, 72); got != pid {
 		t.Errorf("wait: %d, want %d", got, pid)
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"time"
 
@@ -64,7 +65,8 @@ type Host interface {
 	Release(handle int64)
 	// Entering runs as a function starts, and Leaving as it has ended,
 	// before its last message is encoded. depth counts the functions that
-	// run, with this one.
+	// run, with this one. Fibers can end functions in another order than
+	// the reverse. Leaving then runs once, with 1, after the last of them.
 	Entering(depth int)
 	Leaving(depth int)
 	// Idle runs once no function does, after a call or a Release.
@@ -104,14 +106,19 @@ type Session struct {
 	mu         sync.Mutex
 	calls      []*call
 	generation uint64
+	// tangled means that a function went on while one that started later
+	// runs, in another fiber.
+	tangled bool
 	// idle is closed while no function runs.
 	idle chan struct{}
 }
 
 // call is a Go function that is running.
 type call struct {
-	id  int32
-	end chan outcome
+	id int32
+	// number is PHP's name for this call.
+	number int32
+	end    chan outcome
 	// serving is the request the guest is working on.
 	serving *request
 	exiting bool
@@ -214,6 +221,14 @@ func (s *Session) Close() (err error) {
 			err = newPanicError(v)
 		}
 	}()
+	s.abandon()
+	s.stop(nil)
+	s.host.RequestEnd()
+	return nil
+}
+
+// abandon ends the calls that PHP will not go on with.
+func (s *Session) abandon() {
 	for len(s.calls) > 0 {
 		c := s.calls[len(s.calls)-1]
 		if c.serving != nil {
@@ -221,11 +236,8 @@ func (s *Session) Close() (err error) {
 			c.serving = nil
 		}
 		s.stop(ErrExiting)
-		s.leave()
+		s.leave(c)
 	}
-	s.stop(nil)
-	s.host.RequestEnd()
-	return nil
 }
 
 // requestContext returns the context of the request, and makes it at first use.
@@ -265,10 +277,10 @@ func (s *Session) enter(c *call) {
 	s.calls = append(s.calls, c)
 }
 
-func (s *Session) leave() {
+func (s *Session) leave(c *call) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.calls = s.calls[:len(s.calls)-1]
+	s.calls = slices.DeleteFunc(s.calls, func(other *call) bool { return other == c })
 	if len(s.calls) == 0 {
 		close(s.idle)
 	}
@@ -276,9 +288,9 @@ func (s *Session) leave() {
 
 // start runs a function on its own goroutine, and waits for its first
 // message.
-func (s *Session) start(id int32, args []byte) {
+func (s *Session) start(id, number int32, args []byte) {
 	ctx := s.requestContext()
-	c := &call{id: id, end: make(chan outcome, 1)}
+	c := &call{id: id, number: number, end: make(chan outcome, 1)}
 	s.enter(c)
 	s.host.Entering(len(s.calls))
 	go func() {
@@ -313,7 +325,7 @@ func (s *Session) wait(c *call) {
 				return
 			}
 		case o := <-c.end:
-			s.leave()
+			s.leave(c)
 			if o.panic != nil {
 				panic(o.panic)
 			}
@@ -327,7 +339,7 @@ func (s *Session) wait(c *call) {
 			canceled = nil
 			expired = time.After(s.grace)
 		case <-expired:
-			s.leave()
+			s.leave(c)
 			s.send(s.host.Abandoned(c.id), false)
 			return
 		}
@@ -335,8 +347,14 @@ func (s *Session) wait(c *call) {
 }
 
 // resume gives the guest's reply to the function that asked, and waits.
-func (s *Session) resume(reply []byte) {
-	c := s.calls[len(s.calls)-1]
+func (s *Session) resume(number int32, reply []byte) {
+	i := slices.IndexFunc(s.calls, func(c *call) bool { return c.number == number && c.serving != nil })
+	if i < 0 {
+		// Going on would give the reply to the wrong function.
+		panic(fmt.Errorf("hostfn: PHP answers Go function call %d, which asked nothing", number))
+	}
+	c := s.calls[i]
+	s.tangled = s.tangled || i < len(s.calls)-1
 	r := c.serving
 	c.serving = nil
 	if len(reply) == 1 && reply[0] == replyExiting {
@@ -344,14 +362,6 @@ func (s *Session) resume(reply []byte) {
 	}
 	r.reply <- reply
 	s.wait(c)
-}
-
-// check ends the run if the guest and the host disagree on how many
-// functions run. Going on would give a reply to the wrong one.
-func (s *Session) check(depth int32) {
-	if int(depth) != len(s.calls) {
-		panic(fmt.Errorf("hostfn: PHP is inside %d Go functions, but %d run", depth, len(s.calls)))
-	}
 }
 
 // Export adds the host functions to b, the "gophper" host module.
@@ -389,13 +399,20 @@ func (x exports) problem(ctx context.Context, m wasi.Module, ptr uint32, n int32
 // request marks the start (1) and the end (0) of a request.
 func (x exports) request(ctx context.Context, phase int32) {
 	s := x.from(ctx)
-	s.check(0)
+	// After a fatal error, PHP leaves its suspended fibers as they are.
+	s.abandon()
 	s.sent = nil
 	if phase == 0 {
 		s.stop(nil)
 		s.host.RequestEnd()
 		return
 	}
+	s.Begin()
+}
+
+// Begin starts a request. The guest tells of its own. A copy of a guest that
+// is in the middle of one does not, so its host calls this.
+func (s *Session) Begin() {
 	s.base = s.context()
 	s.mu.Lock()
 	s.generation++
@@ -403,29 +420,28 @@ func (x exports) request(ctx context.Context, phase int32) {
 	s.host.RequestStart()
 }
 
-// call starts a function. depth is how many run already. It returns the
+// call starts a function. number names the call in resume. It returns the
 // length of the message that fn_take then copies.
-func (x exports) call(ctx context.Context, m wasi.Module, id, depth int32, ptr uint32, n int32) int32 {
+func (x exports) call(ctx context.Context, m wasi.Module, id, number int32, ptr uint32, n int32) int32 {
 	s := x.from(ctx)
-	s.check(depth)
 	args, _ := m.Memory().Read(ptr, uint32(n))
-	s.start(id, bytes.Clone(args))
+	s.start(id, number, bytes.Clone(args))
 	return s.length()
 }
 
-// resume returns as call does. depth counts the function it resumes.
-func (x exports) resume(ctx context.Context, m wasi.Module, depth int32, ptr uint32, n int32) int32 {
+// resume returns as call does.
+func (x exports) resume(ctx context.Context, m wasi.Module, number int32, ptr uint32, n int32) int32 {
 	s := x.from(ctx)
-	s.check(depth)
 	reply, _ := m.Memory().Read(ptr, uint32(n))
-	s.resume(bytes.Clone(reply))
+	s.resume(number, bytes.Clone(reply))
 	return s.length()
 }
 
 // send makes m the pending message.
 func (s *Session) send(m Message, asking bool) {
-	if !asking {
+	if !asking && (!s.tangled || len(s.calls) == 0) {
 		s.host.Leaving(len(s.calls) + 1)
+		s.tangled = false
 	}
 	s.pending, s.asking, s.sent = m.Bytes(), asking, m
 	if len(s.calls) == 0 {

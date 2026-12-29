@@ -22,7 +22,7 @@ func extensionStubbed() *gophper.Extension {
 	ext := gophper.NewExtension("stubbed")
 	ext.Const("TOP", 1.0)
 	ext.Const(`App\ITEMS`, []any{1, "it's \\ \n", nil, true, map[string]any{"k": 1.5, "0": -3}})
-	ext.Const("LOWEST", math.MinInt32)
+	ext.Const("LOWEST", int64(math.MinInt64))
 	ext.Const("ENDLESS", []float64{math.Inf(1), math.Inf(-1), 1e30, 0.1})
 	ext.Func("plain", func() {})
 	ext.Func(`App\Text\slug`, func(s, sep string, max *int, rest ...string) (string, error) { return s, nil }).

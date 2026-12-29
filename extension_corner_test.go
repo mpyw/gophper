@@ -150,7 +150,7 @@ func extensionCornerCheck(t *testing.T, args []string) {
 
 		// Deep and wide.
 		{`$f = fn ($n) => $n ? run(fn () => $f($n - 1)) : "end"; $f = function ($n) use (&$f) { return $n ? run(fn () => $f($n - 1)) : "end"; }; return $f(50)`, `"end"`},
-		{`$f = function () use (&$f) { return run($f); }; $f()`, `Error: Maximum call stack size of 8339456 bytes (zend.max_allowed_stack_size - zend.reserved_stack_size) reached. Infinite recursion?`},
+		{`$f = function () use (&$f) { return run($f); }; $f()`, `Error: Maximum call stack size of 8241152 bytes (zend.max_allowed_stack_size - zend.reserved_stack_size) reached. Infinite recursion?`},
 		{`strlen(run(fn () => str_repeat("x", 20000000)))`, `20000000`},
 		{`count(run(fn () => range(1, 200000)))`, `200000`},
 	}, extensionCornerExtension())

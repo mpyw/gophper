@@ -44,7 +44,8 @@ type Signals struct {
 	grace map[int32]*time.Timer
 	// stopped keeps timers from starting after the run.
 	stopped bool
-	// terminated is a fatal signal the guest did not act on in time.
+	// terminated is the fatal signal that ended the guest, or that it did not
+	// act on in time.
 	terminated int32
 }
 
@@ -69,6 +70,15 @@ func ExportSignals(b wasi.Exports, from func(context.Context) *Signals) {
 		if s := from(ctx); s != nil {
 			s.mu.Lock()
 			s.handled, s.ignored = uint64(handled), uint64(ignored)
+			s.mu.Unlock()
+		}
+	}
+	b["sig_die"] = func(ctx context.Context, sig int32) {
+		if s := from(ctx); s != nil {
+			s.mu.Lock()
+			if s.terminated == 0 {
+				s.terminated = sig
+			}
 			s.mu.Unlock()
 		}
 	}
@@ -107,6 +117,23 @@ func (s *Signals) take() uint64 {
 		}
 	}
 	return p
+}
+
+// Raise tells what becomes of sig, which a call of the guest causes. One
+// that the script handles or ignores is dealt with, and Raise returns true.
+// Any other ends the guest.
+func (s *Signals) Raise(sig int32) bool {
+	bit := uint64(1) << sig
+	s.mu.Lock()
+	handled, ignored := s.handled&bit != 0, (s.ignored|signalIgnoredByDefault)&bit != 0
+	if !handled && !ignored && s.terminated == 0 {
+		s.terminated = sig
+	}
+	s.mu.Unlock()
+	if handled {
+		s.Deliver(sig)
+	}
+	return handled || ignored
 }
 
 // Deliver delivers sig. The guest runs the script's handler, or the
@@ -179,7 +206,24 @@ func (s *Signals) Pending() bool {
 	return fresh
 }
 
-// Terminated is the fatal signal that ended the run from the host, or 0.
+// Ignored tells whether the script chose to ignore sig.
+func (s *Signals) Ignored(sig int32) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ignored&(uint64(1)<<sig) != 0
+}
+
+// Fork returns the state of a copy of the instance: it handles and ignores
+// what this one does, and has no signal pending and no alarm.
+func (s *Signals) Fork(run Run) *Signals {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	child := NewSignals(run)
+	child.handled, child.ignored = s.handled, s.ignored
+	return child
+}
+
+// Terminated is the fatal signal that ended the run, or 0.
 func (s *Signals) Terminated() int32 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -209,6 +253,12 @@ func (s *Signals) wait(mask uint64, timeoutMs int32) int32 {
 		case <-timer:
 			return 0
 		case <-intr:
+			// Perhaps by the signal that this waits for.
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if s.pending&mask != 0 {
+				return 1
+			}
 			return -wasi.EINTR
 		case <-s.run.Context().Done():
 			return -wasi.EIO
