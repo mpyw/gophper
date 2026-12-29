@@ -229,7 +229,15 @@ func (m mountFS) Readlink(name string) (string, error) {
 	if !ok {
 		return "", mountError("readlink", name, fs.ErrNotExist)
 	}
-	return f.Readlink(sub)
+	target, err := f.Readlink(sub)
+	if err != nil {
+		// Windows has an error of its own for a file that is no link, which
+		// WASI does not know. realpath() asks this of every directory.
+		if st, statErr := f.Lstat(sub); statErr == nil && st.Mode()&fs.ModeSymlink == 0 {
+			err = mountError("readlink", name, syscall.EINVAL)
+		}
+	}
+	return target, err
 }
 
 // change runs f on the mount name is in.

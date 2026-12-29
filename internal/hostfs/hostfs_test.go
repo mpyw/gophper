@@ -315,3 +315,21 @@ func BenchmarkDirOpen(b *testing.B) {
 		})
 	}
 }
+
+// TestReadlinkOfNoLink checks what realpath() takes for "not a link". Windows
+// has another error for it.
+func TestReadlinkOfNoLink(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "file"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := openMounts(t, Dir(dir, "/w/deep", false))
+	for name, want := range map[string]error{
+		"w": syscall.EINVAL, "w/deep": syscall.EINVAL, "w/deep/file": syscall.EINVAL,
+		"w/deep/none": fs.ErrNotExist, "none": fs.ErrNotExist,
+	} {
+		if _, err := f.Readlink(name); !errors.Is(err, want) {
+			t.Errorf("%s: %v, want %v", name, err, want)
+		}
+	}
+}

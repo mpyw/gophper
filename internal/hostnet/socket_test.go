@@ -550,7 +550,8 @@ func TestSocketForkPrefork(t *testing.T) {
 			defer func() { done <- served }()
 			for {
 				if errno := h.x.accept(h.ctx, 3, 4, 0); errno != 0 {
-					if errno != wasi.EINTR {
+					// The end of a worker interrupts it, and closes the listener.
+					if errno != wasi.EINTR && errno != wasi.EBADF {
 						t.Errorf("accept = %d", errno)
 					}
 					return

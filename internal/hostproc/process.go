@@ -493,13 +493,13 @@ func (p *Processes) signalStranger(pid, sig int32) int32 {
 		return wasi.ESRCH
 	}
 	s, ok := ProcessHostSignal(sig)
-	if !ok && sig != 0 {
-		return wasi.EINVAL
+	if !ok {
+		s = syscall.Signal(0) // Only asks whether the process is there.
 	}
-	if sig == 0 {
-		s = syscall.Signal(0)
+	if errno := processSignalPID(int(pid), s); errno != 0 || ok || sig == 0 {
+		return errno
 	}
-	return processSignalPID(int(pid), s)
+	return wasi.EINVAL // The host has no such signal.
 }
 
 // signal sends sig to a process of the host's.
