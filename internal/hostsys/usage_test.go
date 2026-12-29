@@ -1,5 +1,3 @@
-//declscope:namespace system
-
 package hostsys
 
 import (
@@ -11,11 +9,11 @@ import (
 	"github.com/mpyw/gophper/internal/wasi"
 )
 
-func TestSystemUsage(t *testing.T) {
+func TestUsage(t *testing.T) {
 	m := newGuest(t)
 	micros := func() int64 {
 		t.Helper()
-		if errno := systemUsage(context.Background(), m, 0, 64); errno != 0 {
+		if errno := writeUsage(context.Background(), m, 0, 64); errno != 0 {
 			t.Fatal(errno)
 		}
 		b, _ := m.Memory().Read(64, 16)
@@ -27,10 +25,10 @@ func TestSystemUsage(t *testing.T) {
 			t.Fatal("a busy process uses no CPU time")
 		}
 	}
-	if errno := systemUsage(context.Background(), m, 1, 64); errno != 0 {
+	if errno := writeUsage(context.Background(), m, 1, 64); errno != 0 {
 		t.Errorf("of children: %d", errno)
 	}
-	if errno := systemUsage(context.Background(), m, 0, 0xfffffff0); errno != wasi.EINVAL {
+	if errno := writeUsage(context.Background(), m, 0, 0xfffffff0); errno != wasi.EINVAL {
 		t.Errorf("outside of the memory: %d", errno)
 	}
 }

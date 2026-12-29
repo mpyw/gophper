@@ -1,12 +1,12 @@
 //go:build unix
 
-//declscope:namespace system
+//declscope:namespace uname
 
 package hostsys
 
 import "golang.org/x/sys/unix"
 
-func systemHostUname() (fields [4]string, ok bool) {
+func hostUname() (fields [4]string, ok bool) {
 	var u unix.Utsname
 	if err := unix.Uname(&u); err != nil {
 		return fields, false

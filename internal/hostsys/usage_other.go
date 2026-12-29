@@ -1,7 +1,7 @@
 //go:build !unix && !windows
 
-//declscope:namespace system
+//declscope:namespace usage
 
 package hostsys
 
-func systemHostUsage(bool) (systemUsageFields, error) { return systemUsageFields{}, nil }
+func hostUsage(bool) (usageFields, error) { return usageFields{}, nil }

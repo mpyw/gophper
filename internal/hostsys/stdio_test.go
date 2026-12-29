@@ -1,5 +1,3 @@
-//declscope:namespace system
-
 package hostsys
 
 import (
@@ -13,7 +11,7 @@ import (
 	"github.com/mpyw/gophper/internal/wasi"
 )
 
-func TestSystemStdio(t *testing.T) {
+func TestStdio(t *testing.T) {
 	dir := t.TempDir()
 	file, err := os.Create(filepath.Join(dir, "f"))
 	if err != nil {
@@ -34,25 +32,25 @@ func TestSystemStdio(t *testing.T) {
 
 	ctx := context.Background()
 	m := newGuest(t)
-	system := func(stdio [3]any) systemPathExports {
+	system := func(stdio [3]any) stdioExports {
 		s := NewSystem(guestRun{ctx: ctx}, nil, noSystemDescriptor, stdio, &SystemCreate{})
-		return systemPathExports{from: func(context.Context) *System { return s }}
+		return stdioExports{from: func(context.Context) *System { return s }}
 	}
 	x := system([3]any{file, w, &bytes.Buffer{}})
 
 	const at = 64
 	mode := func(fd int32) uint32 {
 		t.Helper()
-		if errno := x.stdioStat(ctx, m, fd, at); errno != 0 {
-			t.Fatalf("stdioStat(%d) = %d", fd, errno)
+		if errno := x.stat(ctx, m, fd, at); errno != 0 {
+			t.Fatalf("stat(%d) = %d", fd, errno)
 		}
 		v, _ := m.Memory().ReadUint32Le(at)
 		return v
 	}
-	if got := mode(0); got&0o170000 != systemTypeRegular || runtime.GOOS != "windows" && got != systemTypeRegular|0o640 {
+	if got := mode(0); got&0o170000 != modeTypeRegular || runtime.GOOS != "windows" && got != modeTypeRegular|0o640 {
 		t.Errorf("mode of a file = %o", got)
 	}
-	if got := mode(1); got&0o170000 != systemTypeFIFO {
+	if got := mode(1); got&0o170000 != modeTypeFIFO {
 		t.Errorf("mode of a pipe = %o", got)
 	}
 	for fd, want := range []uint32{1, 0} { // The file has both ways.
@@ -62,11 +60,11 @@ func TestSystemStdio(t *testing.T) {
 		}
 	}
 	for _, fd := range []int32{-1, 2, 3} {
-		if errno := x.stdioStat(ctx, m, fd, at); errno != wasi.EBADF {
-			t.Errorf("stdioStat(%d) = %d, want EBADF", fd, errno)
+		if errno := x.stat(ctx, m, fd, at); errno != wasi.EBADF {
+			t.Errorf("stat(%d) = %d, want EBADF", fd, errno)
 		}
-		if errno := x.stdioSeek(ctx, m, fd, 0, 1, at); errno != wasi.ESPIPE {
-			t.Errorf("stdioSeek(%d) = %d, want ESPIPE", fd, errno)
+		if errno := x.seek(ctx, m, fd, 0, 1, at); errno != wasi.ESPIPE {
+			t.Errorf("seek(%d) = %d, want ESPIPE", fd, errno)
 		}
 	}
 
@@ -77,19 +75,19 @@ func TestSystemStdio(t *testing.T) {
 	}{
 		{0, 1, 0, 5}, {1, 0, 0, 1}, {2, 1, 0, 3}, {-1, 2, 0, 4}, {1 << 33, 0, 0, 0}, {-1, 0, wasi.EINVAL, 0}, {0, 3, wasi.EINVAL, 0},
 	} {
-		if errno := x.stdioSeek(ctx, m, 0, tt.offset, tt.whence, at); errno != tt.want {
-			t.Errorf("stdioSeek(%d, %d) = %d, want %d", tt.offset, tt.whence, errno, tt.want)
+		if errno := x.seek(ctx, m, 0, tt.offset, tt.whence, at); errno != tt.want {
+			t.Errorf("seek(%d, %d) = %d, want %d", tt.offset, tt.whence, errno, tt.want)
 			continue
 		}
 		low, _ := m.Memory().ReadUint32Le(at)
 		high, _ := m.Memory().ReadUint32Le(at + 4)
 		if got := int64(high)<<32 | int64(low); tt.want == 0 && tt.offset < 1<<33 && got != int64(tt.move) {
-			t.Errorf("stdioSeek(%d, %d) went to %d, want %d", tt.offset, tt.whence, got, tt.move)
+			t.Errorf("seek(%d, %d) went to %d, want %d", tt.offset, tt.whence, got, tt.move)
 		} else if tt.offset == 1<<33 && got != tt.offset {
 			t.Errorf("offset = %d", got)
 		}
 	}
-	if errno := x.stdioSeek(ctx, m, 1, 0, 1, at); errno != wasi.ESPIPE {
+	if errno := x.seek(ctx, m, 1, 0, 1, at); errno != wasi.ESPIPE {
 		t.Errorf("seek in a pipe = %d, want ESPIPE", errno)
 	}
 }

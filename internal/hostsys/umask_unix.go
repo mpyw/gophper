@@ -1,6 +1,6 @@
 //go:build unix
 
-//declscope:namespace system
+//declscope:namespace umask
 
 package hostsys
 

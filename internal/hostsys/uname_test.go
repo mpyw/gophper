@@ -1,5 +1,3 @@
-//declscope:namespace system
-
 package hostsys
 
 import (
@@ -12,9 +10,9 @@ import (
 	"github.com/mpyw/gophper/internal/wasi"
 )
 
-func TestSystemUname(t *testing.T) {
+func TestUname(t *testing.T) {
 	m := newGuest(t)
-	n := systemUname(context.Background(), m, 64, 1024)
+	n := writeUname(context.Background(), m, 64, 1024)
 	if runtime.GOOS == "windows" {
 		if n != -wasi.ENOSYS {
 			t.Errorf("%d, want ENOSYS", n)
@@ -35,7 +33,7 @@ func TestSystemUname(t *testing.T) {
 			t.Errorf("uname %s: %q, want %q", flag, got[i], want)
 		}
 	}
-	if n := systemUname(context.Background(), m, 64, 8); n != -wasi.EINVAL {
+	if n := writeUname(context.Background(), m, 64, 8); n != -wasi.EINVAL {
 		t.Errorf("without room: %d, want EINVAL", n)
 	}
 }

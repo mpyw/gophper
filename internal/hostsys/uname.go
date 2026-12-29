@@ -1,5 +1,3 @@
-//declscope:namespace system
-
 package hostsys
 
 import (
@@ -9,10 +7,12 @@ import (
 	"github.com/mpyw/gophper/internal/wasi"
 )
 
-// systemUname writes the system's name, release, version and machine, each
+// writeUname writes the system's name, release, version and machine, each
 // ending with a NUL. It returns their length.
-func systemUname(_ context.Context, m wasi.Module, out uint32, capacity int32) int32 {
-	fields, ok := systemHostUname()
+//
+//declscope:shared // system.go
+func writeUname(_ context.Context, m wasi.Module, out uint32, capacity int32) int32 {
+	fields, ok := hostUname()
 	if !ok {
 		return -wasi.ENOSYS
 	}

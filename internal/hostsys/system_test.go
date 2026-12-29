@@ -86,10 +86,10 @@ func TestSystemForkLock(t *testing.T) {
 	m := make(wasi.Memory, 4096)
 	copy(m[100:], path)
 	lock := func(s *System, fd, op int32) int32 {
-		x := systemLockExports{from: func(context.Context) *System { return s }}
+		x := lockExports{from: func(context.Context) *System { return s }}
 		return x.lock(context.Background(), m, fd, 100, uint32(len(path)), op)
 	}
-	const try = systemLockExclusive | systemLockNonblock
+	const try = lockExclusive | lockNonblock
 	for i, tt := range []struct {
 		s      *System
 		fd, op int32
@@ -98,7 +98,7 @@ func TestSystemForkLock(t *testing.T) {
 		{parent, 4, try, 0},
 		{child, 4, try, 0},
 		{child, 5, try, wasi.EAGAIN},
-		{child, 4, systemLockUnlock, 0},
+		{child, 4, lockUnlock, 0},
 		{child, 5, try, 0},
 		{parent, 4, try, wasi.EAGAIN},
 		{parent, 4, 0, wasi.EINVAL},
@@ -116,4 +116,6 @@ func TestSystemForkLock(t *testing.T) {
 
 // noSystemDescriptor is the SystemDescriptor of a guest whose files are
 // none of the host's.
+//
+//declscope:shared // lock_test.go, path_test.go, stdio_test.go
 func noSystemDescriptor(int32) (uintptr, bool) { return 0, false }

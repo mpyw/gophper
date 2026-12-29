@@ -1,22 +1,22 @@
 //go:build unix
 
-//declscope:namespace system
+//declscope:namespace usage
 
 package hostsys
 
 import "golang.org/x/sys/unix"
 
-func systemHostUsage(children bool) (systemUsageFields, error) {
+func hostUsage(children bool) (usageFields, error) {
 	who := unix.RUSAGE_SELF
 	if children {
 		who = unix.RUSAGE_CHILDREN
 	}
 	var u unix.Rusage
 	if err := unix.Getrusage(who, &u); err != nil {
-		return systemUsageFields{}, err
+		return usageFields{}, err
 	}
 	// The widths of the fields differ between systems.
-	return systemUsageFields{
+	return usageFields{
 		u.Utime.Nano() / 1000, u.Stime.Nano() / 1000,
 		int64(u.Maxrss), int64(u.Ixrss), int64(u.Idrss), int64(u.Isrss),
 		int64(u.Minflt), int64(u.Majflt), int64(u.Nswap),

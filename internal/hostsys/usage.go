@@ -1,5 +1,3 @@
-//declscope:namespace system
-
 package hostsys
 
 import (
@@ -9,14 +7,16 @@ import (
 	"github.com/mpyw/gophper/internal/wasi"
 )
 
-// systemUsageFields are those of struct rusage in order: the two times in
+// usageFields are those of struct rusage in order: the two times in
 // microseconds, then the numbers as the host has them.
-type systemUsageFields [16]int64
+type usageFields [16]int64
 
-// systemUsage writes what the host process, or its children, have used. All
+// writeUsage writes what the host process, or its children, have used. All
 // instances and their forks count as one.
-func systemUsage(_ context.Context, m wasi.Module, children int32, out uint32) int32 {
-	fields, err := systemHostUsage(children != 0)
+//
+//declscope:shared // system.go
+func writeUsage(_ context.Context, m wasi.Module, children int32, out uint32) int32 {
+	fields, err := hostUsage(children != 0)
 	if err != nil {
 		return wasi.EINVAL
 	}

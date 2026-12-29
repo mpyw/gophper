@@ -1,6 +1,6 @@
 //go:build !unix && !windows
 
-//declscope:namespace system
+//declscope:namespace lock
 
 package hostsys
 
@@ -9,12 +9,12 @@ import (
 	"os"
 )
 
-// errSystemLockBusy is the error of a non-blocking attempt on a held lock.
-var errSystemLockBusy = errors.New("hostsys: the file is locked")
+// errLockBusy is the error of a non-blocking attempt on a held lock.
+var errLockBusy = errors.New("hostsys: the file is locked")
 
-// systemLockFile fails: this host has no file locks gophper knows of. A
+// lockFile fails: this host has no file locks gophper knows of. A
 // lock that succeeded without excluding anyone would let two writers in.
-func systemLockFile(*os.File, int32) error { return errors.ErrUnsupported }
+func lockFile(*os.File, int32) error { return errors.ErrUnsupported }
 
-// systemLockDescriptor is systemLockFile for a descriptor.
-func systemLockDescriptor(uintptr, int32) error { return errors.ErrUnsupported }
+// lockHostDescriptor is lockFile for a descriptor.
+func lockHostDescriptor(uintptr, int32) error { return errors.ErrUnsupported }

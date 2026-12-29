@@ -1,7 +1,7 @@
 //go:build !unix
 
-//declscope:namespace system
+//declscope:namespace uname
 
 package hostsys
 
-func systemHostUname() (fields [4]string, ok bool) { return fields, false }
+func hostUname() (fields [4]string, ok bool) { return fields, false }

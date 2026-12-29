@@ -1,5 +1,5 @@
 // Package hostsys answers the guest's questions about the system it runs
-// on: users and groups, file locks, the host name and the load. gophper-wasm's
+// on: users and groups, file locks, permissions, the host name and the load. gophper-wasm's
 // compat/gophper_sys.c is the guest side.
 package hostsys
 
@@ -18,24 +18,25 @@ func ExportSystem(b wasi.Exports, from func(context.Context) *System) {
 	b["user_ids"] = userIDs
 	b["user_get"] = userGet
 	b["host_name"] = userHostName
-	b["host_uname"] = systemUname
-	b["host_usage"] = systemUsage
+	b["host_uname"] = writeUname
+	b["host_usage"] = writeUsage
 	b["load_average"] = loadAverage
-	x := systemLockExports{from: from}
+	x := lockExports{from: from}
 	b["file_lock"] = x.lock
 	b["file_unlock"] = x.unlock
-	p := systemPathExports{from: from}
+	p := pathExports{from: from}
 	b["path_stat"] = p.stat
-	b["stdio_stat"] = p.stdioStat
-	b["stdio_seek"] = p.stdioSeek
 	b["path_access"] = p.access
 	b["path_chmod"] = p.chmod
 	b["path_chown"] = p.chown
 	b["path_mkfifo"] = p.mkfifo
 	b["path_times"] = p.times
 	b["path_space"] = p.space
+	stdio := stdioExports{from: from}
+	b["stdio_stat"] = stdio.stat
+	b["stdio_seek"] = stdio.seek
 	b["create_mode"] = func(ctx context.Context, mode int32) { from(ctx).setMode(mode) }
-	b["umask"] = func(context.Context) int32 { return int32(systemModeBits(SystemUmask)) }
+	b["umask"] = func(context.Context) int32 { return int32(modeBits(SystemUmask)) }
 }
 
 // SystemHostPath maps a path inside PHP to the host file behind it, and
@@ -58,22 +59,29 @@ type SystemCreate struct {
 // Mode returns the permissions, if the guest gave any.
 func (c *SystemCreate) Mode() (mode os.FileMode, ok bool) {
 	m := c.mode.Load()
-	return systemFileMode(m - 1), m > 0
+	return modeFromBits(m - 1), m > 0
 }
 
 // System is the state of one PHP instance: the files it holds locks on.
 type System struct {
-	run        wasi.Run
-	hostPath   SystemHostPath
+	//declscope:shared // lock.go
+	run wasi.Run
+	//declscope:shared // lock.go, path.go
+	hostPath SystemHostPath
+	//declscope:shared // lock.go
 	descriptor SystemDescriptor
 	// stdio has the standard streams. One may be an *os.File.
+	//
+	//declscope:shared // stdio.go
 	stdio  [3]any
 	create *SystemCreate
 	// creating means that it is this instance's turn. Only the guest's
 	// goroutine uses it.
 	creating bool
-	mu       sync.Mutex
-	locks    map[int32]*os.File
+	//declscope:shared // lock.go
+	mu sync.Mutex
+	//declscope:shared // lock.go
+	locks map[int32]*os.File
 }
 
 // setMode sets the permissions around a call of the guest that creates a

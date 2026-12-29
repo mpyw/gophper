@@ -1,9 +1,9 @@
 //go:build !darwin && !dragonfly && !freebsd && !linux && !windows
 
-//declscope:namespace system
+//declscope:namespace space
 
 package hostsys
 
 import "errors"
 
-func systemSpaceOf(string) (systemSpace, error) { return systemSpace{}, errors.ErrUnsupported }
+func diskSpaceOf(string) (diskSpace, error) { return diskSpace{}, errors.ErrUnsupported }

@@ -1,7 +1,5 @@
 //go:build unix
 
-//declscope:namespace system
-
 package hostsys
 
 import (
@@ -16,17 +14,17 @@ import (
 	"github.com/mpyw/gophper/internal/wasi"
 )
 
-// newSystemLocks returns the lock host functions of a fresh instance that
+// newLocks returns the lock host functions of a fresh instance that
 // sees every host path as itself, except "/unmapped".
-func newSystemLocks(run guestRun) (*System, systemLockExports) {
+func newLocks(run guestRun) (*System, lockExports) {
 	s := NewSystem(run, func(path string) (string, bool, bool) {
 		return path, true, path != "/unmapped"
 	}, noSystemDescriptor, [3]any{}, &SystemCreate{})
-	return s, systemLockExports{from: func(context.Context) *System { return s }}
+	return s, lockExports{from: func(context.Context) *System { return s }}
 }
 
-// holdSystemLock takes an exclusive flock on path from outside the instance.
-func holdSystemLock(t *testing.T, path string) *os.File {
+// holdLock takes an exclusive flock on path from outside the instance.
+func holdLock(t *testing.T, path string) *os.File {
 	t.Helper()
 	f, err := os.Open(path)
 	if err != nil {
@@ -39,30 +37,30 @@ func holdSystemLock(t *testing.T, path string) *os.File {
 	return f
 }
 
-func TestSystemLock(t *testing.T) {
+func TestLock(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "f")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	m := newGuest(t)
 	ctx := context.Background()
-	lock := func(x systemLockExports, fd int32, path string, op int32) int32 {
-		ptr, n := putSystemPath(m, path)
+	lock := func(x lockExports, fd int32, path string, op int32) int32 {
+		ptr, n := putPath(m, path)
 		return x.lock(ctx, m, fd, ptr, n, op)
 	}
 
 	t.Run("bad requests", func(t *testing.T) {
-		_, x := newSystemLocks(guestRun{ctx: ctx})
+		_, x := newLocks(guestRun{ctx: ctx})
 		for _, tt := range []struct {
 			name string
 			path string
 			op   int32
 			want int32
 		}{
-			{"neither shared nor exclusive", file, systemLockNonblock, wasi.EINVAL},
-			{"no host file", "/unmapped", systemLockExclusive, wasi.EINVAL},
-			{"missing file", file + ".missing", systemLockExclusive, wasi.EBADF},
-			{"unlock without a lock", file, systemLockUnlock, 0},
+			{"neither shared nor exclusive", file, lockNonblock, wasi.EINVAL},
+			{"no host file", "/unmapped", lockExclusive, wasi.EINVAL},
+			{"missing file", file + ".missing", lockExclusive, wasi.EBADF},
+			{"unlock without a lock", file, lockUnlock, 0},
 		} {
 			if got := lock(x, 3, tt.path, tt.op); got != tt.want {
 				t.Errorf("%s: errno %d, want %d", tt.name, got, tt.want)
@@ -71,20 +69,20 @@ func TestSystemLock(t *testing.T) {
 	})
 
 	t.Run("busy", func(t *testing.T) {
-		holder := holdSystemLock(t, file)
+		holder := holdLock(t, file)
 		intr := make(chan struct{})
 		cctx, cancel := context.WithCancel(ctx)
-		s, x := newSystemLocks(guestRun{ctx: cctx, intr: intr})
-		if got := lock(x, 3, file, systemLockShared|systemLockNonblock); got != wasi.EAGAIN {
+		s, x := newLocks(guestRun{ctx: cctx, intr: intr})
+		if got := lock(x, 3, file, lockShared|lockNonblock); got != wasi.EAGAIN {
 			t.Errorf("non-blocking: errno %d, want EAGAIN", got)
 		}
 		close(intr)
-		if got := lock(x, 3, file, systemLockExclusive); got != wasi.EINTR {
+		if got := lock(x, 3, file, lockExclusive); got != wasi.EINTR {
 			t.Errorf("interrupted: errno %d, want EINTR", got)
 		}
 		s.run = guestRun{ctx: cctx, intr: make(chan struct{})}
 		cancel()
-		if got := lock(x, 3, file, systemLockExclusive); got != wasi.EIO {
+		if got := lock(x, 3, file, lockExclusive); got != wasi.EIO {
 			t.Errorf("after the run: errno %d, want EIO", got)
 		}
 
@@ -94,7 +92,7 @@ func TestSystemLock(t *testing.T) {
 		if err := syscall.Flock(int(holder.Fd()), syscall.LOCK_UN); err != nil {
 			t.Fatal(err)
 		}
-		if got := lock(x, 3, file, systemLockExclusive); got != 0 {
+		if got := lock(x, 3, file, lockExclusive); got != 0 {
 			t.Fatalf("free: errno %d, want 0", got)
 		}
 		if err := syscall.Flock(int(holder.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
@@ -124,14 +122,14 @@ func TestSystemLock(t *testing.T) {
 			}
 			return true
 		}
-		_, x := newSystemLocks(guestRun{ctx: ctx})
-		if lock(x, 3, file, systemLockExclusive) != 0 || free() {
+		_, x := newLocks(guestRun{ctx: ctx})
+		if lock(x, 3, file, lockExclusive) != 0 || free() {
 			t.Fatal("fd 3 did not lock")
 		}
-		if lock(x, 3, file, systemLockUnlock) != 0 || !free() {
+		if lock(x, 3, file, lockUnlock) != 0 || !free() {
 			t.Error("LOCK_UN kept the lock")
 		}
-		if lock(x, 4, file, systemLockShared) != 0 || free() {
+		if lock(x, 4, file, lockShared) != 0 || free() {
 			t.Fatal("fd 4 did not lock")
 		}
 		if x.unlock(ctx, 4) != 0 || !free() {
@@ -142,8 +140,8 @@ func TestSystemLock(t *testing.T) {
 		}
 	})
 	t.Run("lock fails", func(t *testing.T) {
-		s, x := newSystemLocks(guestRun{ctx: ctx})
-		if lock(x, 3, file, systemLockShared) != 0 {
+		s, x := newLocks(guestRun{ctx: ctx})
+		if lock(x, 3, file, lockShared) != 0 {
 			t.Fatal("fd 3 did not lock")
 		}
 		// The file kept for fd 3 went away under it: the error is no busy
@@ -151,7 +149,7 @@ func TestSystemLock(t *testing.T) {
 		if err := s.locks[3].Close(); err != nil {
 			t.Fatal(err)
 		}
-		if got := lock(x, 3, file, systemLockExclusive); got != wasi.EIO {
+		if got := lock(x, 3, file, lockExclusive); got != wasi.EIO {
 			t.Errorf("closed file: errno %d, want EIO", got)
 		}
 		if s.locks[3] == nil {
@@ -177,8 +175,8 @@ func TestSystemLock(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = w.Close() }() // nothing was written
-		s, x := newSystemLocks(guestRun{ctx: ctx})
-		if got := lock(x, 3, fifo, systemLockExclusive); got != wasi.EIO {
+		s, x := newLocks(guestRun{ctx: ctx})
+		if got := lock(x, 3, fifo, lockExclusive); got != wasi.EIO {
 			t.Errorf("FIFO: errno %d, want EIO", got)
 		}
 		if len(s.locks) != 0 {
@@ -187,9 +185,9 @@ func TestSystemLock(t *testing.T) {
 	})
 }
 
-// TestSystemLockFileNil fails for no file, rather than panicking.
-func TestSystemLockFileNil(t *testing.T) {
-	if err := systemLockFile(nil, systemLockShared); !errors.Is(err, os.ErrInvalid) {
+// TestLockFileNil fails for no file, rather than panicking.
+func TestLockFileNil(t *testing.T) {
+	if err := lockFile(nil, lockShared); !errors.Is(err, os.ErrInvalid) {
 		t.Errorf("err = %v", err)
 	}
 }
