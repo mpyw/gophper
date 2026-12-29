@@ -19,21 +19,21 @@ type User struct {
 
 func (u *User) Greet(times int) string { return "Hi " + u.Name + strings.Repeat("!", times) }
 
-type Users struct{ all map[int]*User }
+type UserRepository struct{ all map[int]*User }
 
-func (u *Users) Find(ctx context.Context, id int) (*User, error) {
-	if user := u.all[id]; user != nil {
+func (r *UserRepository) Find(ctx context.Context, id int) (*User, error) {
+	if user := r.all[id]; user != nil {
 		return user, nil
 	}
 	return nil, fmt.Errorf("user %d: %w", id, sql.ErrNoRows)
 }
 
 func ExampleExtension() {
-	users := &Users{all: map[int]*User{1: {1, "Ann"}}}
+	repo := &UserRepository{all: map[int]*User{1: {1, "Ann"}}}
 
 	ext := gophper.NewExtension("myapp")
-	ext.Func("users", func() *Users { return users }).Returns("Users")
-	ext.Class[Users]("Users").Method("find", (*Users).Find).Params("id").Returns("User")
+	ext.Func("user_repository", func() *UserRepository { return repo }).Returns("UserRepository")
+	ext.Class[UserRepository]("UserRepository").Method("find", (*UserRepository).Find).Params("id").Returns("User")
 	ext.Class[User]("User").Fields("id", "name").Method("greet", (*User).Greet).Params("times = 1")
 	ext.Exception("NotFound").Match(sql.ErrNoRows)
 
@@ -44,10 +44,10 @@ func ExampleExtension() {
 	defer func() { _ = engine.Close(context.Background()) }()
 	_, err = engine.RunCLI(context.Background(), gophper.Options{
 		Args: []string{"-r", `
-			echo users()->find(1)->greet(), "\n";
-			echo new ReflectionMethod("Users", "find")->getReturnType(), "\n";
+			echo user_repository()->find(1)->greet(), "\n";
+			echo new ReflectionMethod("UserRepository", "find")->getReturnType(), "\n";
 			try {
-				users()->find(2);
+				user_repository()->find(2);
 			} catch (NotFound $e) {
 				echo $e->getMessage(), "\n";
 			}

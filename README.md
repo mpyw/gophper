@@ -158,18 +158,20 @@ type User struct {
 
 func (u *User) Greet(times int) string { return "Hi " + u.Name + strings.Repeat("!", times) }
 
-type Users struct{ all map[int]*User }
+type UserRepository struct{ all map[int]*User }
 
-func (u *Users) Find(ctx context.Context, id int) (*User, error) {
-	if user := u.all[id]; user != nil {
+func (r *UserRepository) Find(ctx context.Context, id int) (*User, error) {
+	if user := r.all[id]; user != nil {
 		return user, nil
 	}
 	return nil, fmt.Errorf("user %d: %w", id, sql.ErrNoRows)
 }
 
+repo := &UserRepository{all: map[int]*User{1: {1, "Ann"}}}
+
 ext := gophper.NewExtension("myapp")
-ext.Func("users", func() *Users { return users }).Returns("Users")
-ext.Class[Users]("Users").Method("find", (*Users).Find).Params("id").Returns("User")
+ext.Func("user_repository", func() *UserRepository { return repo }).Returns("UserRepository")
+ext.Class[UserRepository]("UserRepository").Method("find", (*UserRepository).Find).Params("id").Returns("User")
 ext.Class[User]("User").Fields("id", "name").Method("greet", (*User).Greet).Params("times = 1")
 ext.Exception("NotFound").Match(sql.ErrNoRows)
 ```
@@ -177,9 +179,9 @@ ext.Exception("NotFound").Match(sql.ErrNoRows)
 PHP then has this, in reflection too:
 
 ```php
-function users(): Users {}
+function user_repository(): UserRepository {}
 
-final class Users {
+final class UserRepository {
     public function find(int $id): User {}
 }
 

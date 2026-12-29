@@ -161,7 +161,7 @@ func (c *Class[T]) Constructor(fn any) *Func {
 	return f
 }
 
-// Method adds a method. fn is a method expression, such as (*Users).Find, or
+// Method adds a method. fn is a method expression, such as (*UserRepository).Find, or
 //
 //	func(this *T, [ctx context.Context,] args...) ([V,] [error])
 func (c *Class[T]) Method(name string, fn any) *Func {
