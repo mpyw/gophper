@@ -10,7 +10,7 @@ description: Change gophper serve or gophper fcgi - routing, workers, the pool, 
 | Routing, static files, request bodies | `server/http.go` |
 | FastCGI server, for nginx and others | `server/fastcgi.go`, `internal/fcgi/fcgi.go` |
 | Instances, php.ini, opcache, mounts | `server/pool.go` |
-| Workers: php-cgi with `-b` on a Unix socket | `server/worker.go`, `internal/fcgi/client.go` |
+| Workers: php-cgi with `-b` on a Unix socket | `server/pool_worker.go`, `internal/fcgi/client.go` |
 | php.ini files | `server/ini.go` |
 | Flags, TLS, Let's Encrypt | `cmd/gophper/main.go` |
 

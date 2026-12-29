@@ -394,7 +394,7 @@ func (p *pool) run(ctx context.Context, vars map[string]string, stdin io.Reader,
 	p.total.Add(1)
 	defer p.active.Add(-1)
 	if p.workers != nil {
-		return p.poolServe(ctx, vars, stdin, stdout, stderr)
+		return p.serve(ctx, vars, stdin, stdout, stderr)
 	}
 
 	env := slices.Clone(p.env)
@@ -480,7 +480,7 @@ func (p *pool) logAccess(remote, method, uri, proto string, status int, size int
 // writePoolLog writes one line to an error log, an access log or FCGI_STDERR.
 // A failed write to a log has nowhere to be reported, so its error is dropped.
 //
-//declscope:shared // fastcgi.go, http.go and worker.go
+//declscope:shared // fastcgi.go, http.go and pool_worker.go
 func writePoolLog(w io.Writer, format string, args ...any) {
 	_, _ = fmt.Fprintf(w, format, args...)
 }
@@ -489,7 +489,7 @@ func writePoolLog(w io.Writer, format string, args ...any) {
 func (p *pool) close() error {
 	var err error
 	if p.workers != nil {
-		p.poolStopWorkers()
+		p.stopWorkers()
 		err = os.RemoveAll(p.workers.dir)
 	}
 	return errors.Join(err, os.RemoveAll(p.iniDir))

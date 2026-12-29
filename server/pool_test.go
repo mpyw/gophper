@@ -99,13 +99,13 @@ func TestPoolWorkerExitedWhileIdle(t *testing.T) {
 func TestPoolPutExitedWorker(t *testing.T) {
 	p, vars := poolForTest(t)
 	p.poolRunForTest(t, vars)
-	w, err := p.poolTake()
+	w, err := p.take()
 	if err != nil {
 		t.Fatal(err)
 	}
 	w.cancel()
 	<-w.done
-	p.poolPut(w)
+	p.put(w)
 	if len(p.poolIdleForTest()) != 0 || p.poolKnowsForTest(w) {
 		t.Error("the exited worker went back to the pool")
 	}
@@ -167,15 +167,15 @@ func TestPoolStopWaitsForStopping(t *testing.T) {
 		t.Fatalf("%d idle workers, want 1", len(idle))
 	}
 	w := idle[0]
-	p.poolStop(w)
-	p.poolStopWorkers()
+	p.stop(w)
+	p.stopWorkers()
 	select {
 	case <-w.done:
 	default:
-		t.Fatal("poolStopWorkers returned while a stopping worker still ran")
+		t.Fatal("stopWorkers returned while a stopping worker still ran")
 	}
-	if _, err := p.poolStart(filepath.Join(t.TempDir(), "late.sock")); err == nil {
-		t.Error("a worker started after poolStopWorkers")
+	if _, err := p.start(filepath.Join(t.TempDir(), "late.sock")); err == nil {
+		t.Error("a worker started after stopWorkers")
 	}
 }
 

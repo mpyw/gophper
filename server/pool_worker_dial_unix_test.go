@@ -45,7 +45,7 @@ func TestPoolDialBeforeListen(t *testing.T) {
 	}()
 	p := &pool{}
 	w := &poolWorker{sock: sock, done: make(chan struct{}), listenBy: time.Now().Add(10 * time.Second)}
-	conn, err := p.poolDial(w)
+	conn, err := p.dial(w)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestPoolDialBeforeListen(t *testing.T) {
 	}
 	// After that, a refused connection fails at once.
 	w2 := &poolWorker{sock: filepath.Join(dir, "missing.sock"), done: make(chan struct{})}
-	if _, err := p.poolDial(w2); err == nil {
+	if _, err := p.dial(w2); err == nil {
 		t.Error("connected to nothing")
 	}
 }
@@ -85,7 +85,7 @@ func TestPoolDialWorkerExited(t *testing.T) {
 	close(done)
 	w := &poolWorker{sock: sock, done: done, listenBy: time.Now().Add(time.Minute)}
 	start := time.Now()
-	if _, err := (&pool{}).poolDial(w); err == nil {
+	if _, err := (&pool{}).dial(w); err == nil {
 		t.Error("connected to a socket that does not listen")
 	}
 	if d := time.Since(start); d > 10*time.Second {

@@ -41,7 +41,7 @@ type poolWorkers struct {
 	idle        []*poolWorker
 	all         map[*poolWorker]struct{}
 	// running counts the goroutines of every worker, stopping ones too,
-	// so that poolStopWorkers returns only once no php-cgi runs. The
+	// so that stopWorkers returns only once no php-cgi runs. The
 	// engine must not close under one. closed refuses new workers then.
 	running sync.WaitGroup
 	closed  bool
@@ -70,19 +70,19 @@ type poolWorker struct {
 // variable, so that tests need not wait as long.
 var poolWorkerStartTimeout = 30 * time.Second
 
-// poolServe runs one request on a worker.
-func (p *pool) poolServe(ctx context.Context, vars map[string]string, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
+// serve runs one request on a worker.
+func (p *pool) serve(ctx context.Context, vars map[string]string, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
 	// A worker can exit between requests, such as after a fatal error in
 	// PHP's own startup. Its socket then refuses the connection, and a fresh
 	// worker is tried once.
 	for attempt := 0; ; attempt++ {
-		w, err := p.poolTake()
+		w, err := p.take()
 		if err != nil {
 			return 0, err
 		}
-		conn, err := p.poolDial(w)
+		conn, err := p.dial(w)
 		if err != nil {
-			p.poolStop(w)
+			p.stop(w)
 			if attempt == 0 {
 				continue
 			}
@@ -92,24 +92,24 @@ func (p *pool) poolServe(ctx context.Context, vars map[string]string, stdin io.R
 		code, err := fcgi.Do(ctx, conn, vars, stdin, stdout, stderr)
 		_ = conn.Close() // Do is done with it, and its result is all that matters
 		if err != nil {
-			p.poolStop(w)
+			p.stop(w)
 			if ctx.Err() == nil {
-				err = w.poolWhy(err)
+				err = w.why(err)
 			}
 			return code, err
 		}
 		if w.served++; w.served >= p.workers.maxRequests {
-			p.poolStop(w)
+			p.stop(w)
 		} else {
-			p.poolPut(w)
+			p.put(w)
 		}
 		return code, nil
 	}
 }
 
-// poolWhy returns the panic of a Go function, if that is what ended the
+// why returns the panic of a Go function, if that is what ended the
 // worker, and err otherwise.
-func (w *poolWorker) poolWhy(err error) error {
+func (w *poolWorker) why(err error) error {
 	select {
 	case <-w.done:
 		if p, ok := errors.AsType[*gophper.PanicError](w.err); ok {
@@ -120,9 +120,9 @@ func (w *poolWorker) poolWhy(err error) error {
 	return err
 }
 
-// poolDial connects to w. A worker that just started may not listen yet,
+// dial connects to w. A worker that just started may not listen yet,
 // so a refused connection is tried again until it must.
-func (p *pool) poolDial(w *poolWorker) (net.Conn, error) {
+func (p *pool) dial(w *poolWorker) (net.Conn, error) {
 	for {
 		conn, err := net.Dial("unix", w.sock)
 		// Windows refuses with WSAECONNREFUSED, which syscall does not name.
@@ -139,8 +139,8 @@ func (p *pool) poolDial(w *poolWorker) (net.Conn, error) {
 	}
 }
 
-// poolTake returns an idle worker, or starts one.
-func (p *pool) poolTake() (*poolWorker, error) {
+// take returns an idle worker, or starts one.
+func (p *pool) take() (*poolWorker, error) {
 	ws := p.workers
 	ws.mu.Lock()
 	for len(ws.idle) > 0 {
@@ -159,11 +159,11 @@ func (p *pool) poolTake() (*poolWorker, error) {
 	ws.seq++
 	sock := filepath.Join(ws.dir, strconv.Itoa(ws.seq)+".sock")
 	ws.mu.Unlock()
-	return p.poolStart(sock)
+	return p.start(sock)
 }
 
-// poolStart starts php-cgi listening on sock, and waits until it listens.
-func (p *pool) poolStart(sock string) (*poolWorker, error) {
+// start starts php-cgi listening on sock, and waits until it listens.
+func (p *pool) start(sock string) (*poolWorker, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	w := &poolWorker{sock: sock, cancel: cancel, done: make(chan struct{}), listenBy: time.Now().Add(poolWorkerStartTimeout)}
 	env := append(slices.Clone(p.env), "PHP_FCGI_MAX_REQUESTS=0")
@@ -203,21 +203,21 @@ func (p *pool) poolStart(sock string) (*poolWorker, error) {
 		}
 		select {
 		case <-w.done:
-			p.poolStop(w)
+			p.stop(w)
 			return nil, errors.New("worker: php-cgi exited before it listened")
 		case <-deadline:
-			p.poolStop(w)
+			p.stop(w)
 			return nil, errors.New("worker: php-cgi did not listen in time")
 		case <-time.After(5 * time.Millisecond):
 		}
 	}
 }
 
-// poolPut makes w idle again, unless it has exited.
-func (p *pool) poolPut(w *poolWorker) {
+// put makes w idle again, unless it has exited.
+func (p *pool) put(w *poolWorker) {
 	select {
 	case <-w.done:
-		p.poolStop(w)
+		p.stop(w)
 		return
 	default:
 	}
@@ -226,8 +226,8 @@ func (p *pool) poolPut(w *poolWorker) {
 	p.workers.mu.Unlock()
 }
 
-// poolStop stops w and forgets it.
-func (p *pool) poolStop(w *poolWorker) {
+// stop stops w and forgets it.
+func (p *pool) stop(w *poolWorker) {
 	w.cancel()
 	p.workers.mu.Lock()
 	delete(p.workers.all, w)
@@ -240,9 +240,9 @@ func (p *pool) poolStop(w *poolWorker) {
 	}()
 }
 
-// poolStopWorkers stops every worker, and waits for them and for those
+// stopWorkers stops every worker, and waits for them and for those
 // already stopping.
-func (p *pool) poolStopWorkers() {
+func (p *pool) stopWorkers() {
 	p.workers.mu.Lock()
 	p.workers.closed = true
 	for w := range p.workers.all {
