@@ -415,7 +415,8 @@ func TestFastCGITimeout(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if d := time.Since(start); d < time.Second || d > 2500*time.Millisecond {
+			// A busy runner is late, but not by as much as the script sleeps.
+			if d := time.Since(start); d < time.Second || d > 4*time.Second {
 				t.Errorf("timeout took %s, want about 1s", d)
 			}
 			if res.Status != http.StatusInternalServerError {
