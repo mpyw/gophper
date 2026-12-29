@@ -1,0 +1,1857 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Run PHP from Go with no cgo. Serve PHP apps, and write PHP extensions in Go.">
+      
+      
+      
+        <link rel="canonical" href="https://mpyw.github.io/gophper/latest/php/">
+      
+      
+        <link rel="prev" href="../server-options/">
+      
+      
+        <link rel="next" href="../packages/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/icon.png">
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>What works in PHP - gophper</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/docs-extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+    
+  
+  
+  
+  
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="gophper">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="What works in PHP · gophper">
+  <meta property="og:description" content="Run PHP from Go with no cgo. Serve PHP apps, and write PHP extensions in Go.">
+  <meta property="og:image" content="https://mpyw.github.io/gophper/latest/assets/social-preview.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="gophper — Run PHP from Go with no cgo. Serve PHP apps, and write PHP extensions in Go.">
+  
+  <meta property="og:url" content="https://mpyw.github.io/gophper/latest/php/">
+  
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="What works in PHP · gophper">
+  <meta name="twitter:description" content="Run PHP from Go with no cgo. Serve PHP apps, and write PHP extensions in Go.">
+  <meta name="twitter:image" content="https://mpyw.github.io/gophper/latest/assets/social-preview.png">
+  <meta name="twitter:image:alt" content="gophper — Run PHP from Go with no cgo. Serve PHP apps, and write PHP extensions in Go.">
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="cyan">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#what-works-in-php" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="gophper" class="md-header__button md-logo" aria-label="gophper" data-md-component="logo">
+      
+  <img src="../assets/icon.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            gophper
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              What works in PHP
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="cyan"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="cyan"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/mpyw/gophper" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mpyw/gophper
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="gophper" class="md-nav__button md-logo" aria-label="gophper" data-md-component="logo">
+      
+  <img src="../assets/icon.png" alt="logo">
+
+    </a>
+    gophper
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/mpyw/gophper" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mpyw/gophper
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage-as-a-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Usage: As a Library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage-as-a-tool/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Usage: As a Tool
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../documentation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Documentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extensions in Go
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Extensions in Go
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../extensions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extensions in Go
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../functions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Functions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../types/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../classes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../interfaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interfaces and enums
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Errors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../calling-php/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Calling PHP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    In production
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Go library
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Go library
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Engine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command line
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Command line
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../command/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The gophper command
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../build/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    One executable
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../serve/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    gophper serve
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fcgi/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    gophper fcgi
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../server-options/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Options for serve and fcgi
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PHP
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    PHP
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What works in PHP
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What works in PHP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#built-in-extensions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Built-in extensions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits-of-fork" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits of fork
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#small-differences" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Small differences
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sqlite" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SQLite
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../packages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PHP packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../windows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../license/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    License
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#built-in-extensions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Built-in extensions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits-of-fork" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits of fork
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#small-differences" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Small differences
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sqlite" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SQLite
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="what-works-in-php">What works in PHP<a class="headerlink" href="#what-works-in-php" title="Permanent link">&para;</a></h1>
+<h2 id="built-in-extensions">Built-in extensions<a class="headerlink" href="#built-in-extensions" title="Permanent link">&para;</a></h2>
+<p>Every extension is built in. No other can be loaded, so <code>dl()</code> fails.
+To add your own, write <a href="../extensions/">an extension in Go</a>.
+A php.ini may still have a line such as <code>extension=intl</code> or <code>zend_extension=xdebug</code>. It does nothing.</p>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Extensions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Text and data</td>
+<td>bcmath, calendar, ctype, dba, ds, exif, fileinfo, filter, gettext, gmp, iconv, igbinary, mbstring, msgpack, tokenizer, yaml</td>
+</tr>
+<tr>
+<td>Compression</td>
+<td>bz2, Phar, zip, zlib. zip has AES encryption.</td>
+</tr>
+<tr>
+<td>Images</td>
+<td>gd, with AVIF, BMP, GIF, JPEG, PNG, WebP and TrueType fonts</td>
+</tr>
+<tr>
+<td>Languages</td>
+<td>intl, with ICU's data for every language</td>
+</tr>
+<tr>
+<td>Cryptography</td>
+<td>openssl, sodium. <code>password_hash()</code> has Argon2.</td>
+</tr>
+<tr>
+<td>XML and HTML</td>
+<td>dom, simplexml, soap, tidy, xml, xmlreader, xmlwriter, xsl</td>
+</tr>
+<tr>
+<td>Databases</td>
+<td>mysqli, PDO with <code>pdo_mysql</code>, <code>pdo_pgsql</code> and <code>pdo_sqlite</code>, pgsql, redis with <code>session.save_handler=redis</code>, sqlite3</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>curl with HTTP/2, ftp, ldap, memcached with <code>session.save_handler=memcached</code>, sockets. All use the same OpenSSL and CA bundle.</td>
+</tr>
+<tr>
+<td>System</td>
+<td>pcntl, posix, readline, session, shmop, sysvmsg, sysvsem, sysvshm</td>
+</tr>
+<tr>
+<td>Tools</td>
+<td>apcu, ast, pcov, Xdebug</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>pcov and Xdebug slow every script down, so they are off until you ask for them.
+Pass <code>-d pcov.enabled=1</code>, or a mode such as <code>-d xdebug.mode=debug</code>. <code>XDEBUG_MODE</code> works too.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>ldap and memcached have no SASL. A simple bind works, and so does LDAP over TLS.</p>
+</div>
+<h2 id="features">Features<a class="headerlink" href="#features" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Language (enums, generators, property hooks, pipe operator, ...)</td>
+<td>Works</td>
+</tr>
+<tr>
+<td>Fatal errors, <code>exit()</code>, shutdown functions</td>
+<td>Works</td>
+</tr>
+<tr>
+<td><code>max_execution_time</code>, <code>set_time_limit()</code></td>
+<td>Works. The timer runs in Go, since WASI has no signals.</td>
+</tr>
+<tr>
+<td><code>pcntl</code>: signals, <code>pcntl_alarm()</code>, <code>pcntl_waitpid()</code></td>
+<td>Works. <code>gophper php</code> passes <code>SIGINT</code>, <code>SIGTERM</code>, <code>SIGHUP</code>, <code>SIGUSR1</code> and others to PHP, so <code>artisan queue:work</code> stops cleanly. A signal without a handler ends <code>gophper php</code> by that signal, so a parent process sees it. <code>pcntl_exec()</code> runs the program as a child and exits with its status.</td>
+</tr>
+<tr>
+<td><code>pcntl_fork()</code></td>
+<td>Works in <code>gophper php</code>, on Unix and Windows. See <a href="#limits-of-fork">its limits</a>.</td>
+</tr>
+<tr>
+<td>opcache</td>
+<td>In <code>serve</code> and <code>fcgi</code>, each worker keeps compiled scripts in its own shared memory, 64 MB. A file cache keeps them between workers, and for fresh instances. Raise the size with <code>-d opcache.memory_consumption=128</code>. The CLI leaves opcache off, as native PHP does.</td>
+</tr>
+<tr>
+<td>APCu</td>
+<td>In <code>serve</code> and <code>fcgi</code>, each worker has a cache of its own, 32 MB. Workers do not share entries.</td>
+</tr>
+<tr>
+<td>Sockets</td>
+<td>Works: TCP, UDP, Unix and raw sockets, IPv4 and IPv6, multicast, <code>stream_select</code>, and the <code>http://</code> wrapper. An option that the host's system lacks fails.</td>
+</tr>
+<tr>
+<td>DNS</td>
+<td>Works, through Go's resolver</td>
+</tr>
+<tr>
+<td>Input from a terminal</td>
+<td>Works. A signal such as Ctrl-C ends the wait. Ctrl-Z stops gophper, and gives the shell its terminal back. <code>readline()</code> has the emacs keys, history and completion. It reads no <code>inputrc</code>.</td>
+</tr>
+<tr>
+<td><code>setlocale()</code></td>
+<td>Knows every locale of ICU, in UTF-8</td>
+</tr>
+<tr>
+<td>System V shared memory, semaphores and queues</td>
+<td>Works between a script and its forks. Two <code>gophper php</code> processes do not share them.</td>
+</tr>
+<tr>
+<td>gmp</td>
+<td>Works, for numbers up to 2^31 bits. A larger result ends the run.</td>
+</tr>
+<tr>
+<td><code>date</code>, <code>pcre</code>, <code>hash</code>, <code>json</code>, <code>random</code>, <code>spl</code>, <code>uri</code>, <code>lexbor</code></td>
+<td>Works</td>
+</tr>
+<tr>
+<td><code>openssl</code>, including HTTPS with certificate checks</td>
+<td>Works. The CA bundle is Mozilla's, from gophper-wasm.</td>
+</tr>
+<tr>
+<td><code>dom</code>, <code>xml</code>, <code>simplexml</code>, <code>xmlreader</code>, <code>xmlwriter</code></td>
+<td>Works</td>
+</tr>
+<tr>
+<td>PDO with <code>pdo_mysql</code>, <code>pdo_pgsql</code> and <code>pdo_sqlite</code></td>
+<td>Works. Tested over TCP, Unix sockets and TLS, with MySQL's <code>caching_sha2_password</code> and PostgreSQL's SCRAM.</td>
+</tr>
+<tr>
+<td><code>sqlite3</code></td>
+<td>Works, with the locks of native SQLite. See <a href="#sqlite">WAL mode</a>.</td>
+</tr>
+<tr>
+<td><code>mysqli</code>, <code>zlib</code></td>
+<td>Works</td>
+</tr>
+<tr>
+<td>The JIT compilers of PHP and PCRE</td>
+<td>Absent. They write machine code at run time, which the translated PHP cannot run. For heavy computation, write a <a href="../extensions/">function in Go</a>.</td>
+</tr>
+<tr>
+<td>Fibers</td>
+<td>Work. Each one has a goroutine for its stack.</td>
+</tr>
+<tr>
+<td><code>proc_open</code>, <code>exec</code>, <code>shell_exec</code>, <code>system</code>, <code>passthru</code>, <code>popen</code></td>
+<td>Works. Children are host processes, started with Go's <code>os/exec</code>. Pipes, <code>socket</code> descriptors, files, the environment and the working directory are passed. A child shares the position of an open file with PHP. Its <code>PATH</code> starts with a directory where <code>php</code> is gophper.</td>
+</tr>
+<tr>
+<td><code>posix_kill()</code></td>
+<td>Works for children, forks and any other process of the host. Without <code>Options.Processes</code>, only for the script and its forks.</td>
+</tr>
+<tr>
+<td>Signals that PHP ignores or blocks</td>
+<td>A child process ignores them too, on Unix</td>
+</tr>
+<tr>
+<td><code>PHP_BINARY</code></td>
+<td>Runs <code>gophper php</code> again, with the same global options. Composer and <code>artisan</code> start PHP this way. A library user who sets no <code>EngineConfig.PHPBinary</code> gets it empty, never another PHP from <code>PATH</code>.</td>
+</tr>
+<tr>
+<td><code>posix_*</code>, users and groups</td>
+<td>Works. They are the host's: the uid gophper runs as, and its user database.</td>
+</tr>
+<tr>
+<td><code>flock</code>, <code>chmod</code>, <code>chown</code>, <code>umask</code>, <code>fileperms</code>, <code>fileowner</code>, <code>is_executable</code></td>
+<td>Works, on the host file. WASI itself has no permissions or locks.</td>
+</tr>
+<tr>
+<td><code>disk_free_space()</code>, <code>getrusage()</code></td>
+<td>Works. <code>getrusage()</code> counts the whole host process. On the BSDs other than FreeBSD, <code>disk_free_space()</code> fails.</td>
+</tr>
+<tr>
+<td><code>posix_mkfifo()</code></td>
+<td>Works, except on Windows</td>
+</tr>
+<tr>
+<td>Integers</td>
+<td>64 bits, as on any other server. One string or array holds less than 4 GB, and so does a whole instance.</td>
+</tr>
+<tr>
+<td><code>PHP_OS</code>, <code>PHP_OS_FAMILY</code>, <code>php_uname()</code></td>
+<td>The host's, such as <code>Linux</code> or <code>Darwin</code>. On Windows they say <code>WASI</code>, since PHP sees Unix paths there.</td>
+</tr>
+<tr>
+<td><code>cli_set_process_title</code></td>
+<td>PHP remembers the title. <code>ps</code> does not show it, since the process is the host program.</td>
+</tr>
+<tr>
+<td><code>dns_get_record</code>, <code>checkdnsrr</code>, <code>getmxrr</code></td>
+<td>Works. The host queries the name servers in <code>/etc/resolv.conf</code>.</td>
+</tr>
+<tr>
+<td>The other <a href="#built-in-extensions">extensions</a></td>
+<td>Work</td>
+</tr>
+<tr>
+<td>Loading other extensions, <code>dl()</code></td>
+<td>Fails</td>
+</tr>
+<tr>
+<td>Endless recursion</td>
+<td>Ends with PHP's error <code>Maximum call stack size ... reached</code>. Freeing an array or an object nested over about 100,000 levels deep ends the run with an error.</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>A script blocked reading a socket is not stopped by <code>max_execution_time</code>.
+Native PHP on Linux behaves the same, since it counts CPU time.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Go cannot preempt the translated code. PHP gives the Go scheduler a turn every so many VM instructions.
+A long loop inside one C function, such as a huge <code>preg_match</code>, holds its thread until it returns.</p>
+</div>
+<h2 id="limits-of-fork">Limits of fork<a class="headerlink" href="#limits-of-fork" title="Permanent link">&para;</a></h2>
+<p>The child gets a copy of PHP's memory, and goes on after <code>pcntl_fork()</code>.
+The more memory the script uses, the longer the copy takes. On an Apple Silicon Mac it is about 4 ms for a small script, and 20 ms with 200 MiB.
+C code cannot be copied while it runs, so <code>pcntl_fork()</code> returns -1 with a warning in these places:</p>
+<table>
+<thead>
+<tr>
+<th>Place</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A callback of a built-in function</td>
+<td>Inside <code>array_map()</code> or <code>usort()</code>. <code>call_user_func()</code> and <code>ReflectionMethod::invoke()</code> are fine.</td>
+</tr>
+<tr>
+<td>A function that PHP calls by itself</td>
+<td>A destructor, an autoloader or an error handler</td>
+</tr>
+<tr>
+<td>A generator or a fiber</td>
+<td>A suspended fiber is fine, unless it waits in such a place itself</td>
+</tr>
+<tr>
+<td>A function that runs at the end</td>
+<td>A shutdown function</td>
+</tr>
+<tr>
+<td>A server</td>
+<td><code>gophper serve</code> and <code>gophper fcgi</code></td>
+</tr>
+<tr>
+<td>A run with pcov or Xdebug on</td>
+<td><code>-d pcov.enabled=1</code>, <code>-d xdebug.mode=debug</code></td>
+</tr>
+</tbody>
+</table>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The child is part of the same host process. <code>ps</code> does not show it.
+<code>SIGSTOP</code> and <code>SIGCONT</code> cannot stop and resume it.</p>
+</div>
+<h2 id="small-differences">Small differences<a class="headerlink" href="#small-differences" title="Permanent link">&para;</a></h2>
+<p>PHP's own test suite found these. Few programs meet them.</p>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Difference</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Error numbers</td>
+<td><code>posix_errno()</code>, <code>socket_last_error()</code> and messages have WASI's numbers. For example, <code>EPERM</code> is 63 and not 1. The constants <code>SOCKET_*</code> and the texts match.</td>
+</tr>
+<tr>
+<td><code>proc_nice()</code></td>
+<td>Returns <code>true</code> and changes nothing. <code>pcntl_getpriority()</code> and <code>pcntl_setpriority()</code> are absent.</td>
+</tr>
+<tr>
+<td><code>pcntl_waitpid()</code> with <code>WUNTRACED</code></td>
+<td>Reports the end of a child only, and never a stop</td>
+</tr>
+<tr>
+<td><code>setlocale()</code></td>
+<td>Knows UTF-8 locales only, so <code>de_DE.ISO8859-1</code> fails</td>
+</tr>
+<tr>
+<td><code>syslog()</code></td>
+<td>Writes a line to stderr, with the name and process ID that <code>openlog()</code> sets</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>Pointers have 32 bits, so arrays take less memory. An array holds about 33 million elements at most.</td>
+</tr>
+<tr>
+<td><code>gmp_random_seed()</code></td>
+<td>The same seed gives other numbers than libgmp</td>
+</tr>
+<tr>
+<td><code>sodium_crypto_aead_aes256gcm_*</code></td>
+<td>Absent, as on a CPU without AES instructions. <code>openssl_encrypt()</code> has AES-256-GCM.</td>
+</tr>
+<tr>
+<td>opcache in a fork</td>
+<td>The child has its own copy of the cache. The parent does not see what the child compiled.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="sqlite">SQLite<a class="headerlink" href="#sqlite" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>On the BSDs, <code>PRAGMA journal_mode=WAL</code> keeps the old mode</td>
+<td>WAL needs shared memory that gophper has on Linux, macOS and Windows only</td>
+</tr>
+<tr>
+<td>Open a connection after <code>pcntl_fork()</code>, not before</td>
+<td>SQLite forbids it in native PHP too</td>
+</tr>
+<tr>
+<td>Do not open one database with gophper 0.3 at the same time</td>
+<td>0.3 has other locks, and the two would not see each other's</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>On Windows, do not let gophper and another program use one database in WAL mode at the same time.</p>
+</div>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../server-options/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Options for serve and fcgi">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Options for serve and fcgi
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../packages/" class="md-footer__link md-footer__link--next" aria-label="Next: PHP packages">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                PHP packages
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.expand", "navigation.top", "navigation.footer", "content.code.copy", "search.suggest", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>
