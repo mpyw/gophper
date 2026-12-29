@@ -98,7 +98,7 @@ echo sum([1, 2, 3]), " ", sum((function () { yield 10; yield 20; })()), "\n";
 | An exception in a parameter's generator | The loop ends, and the exception goes on once the Go function returns. With `iter.Seq2[T, error]`, Go sees it at once. |
 | A Go stream | `fclose()` or the end of the request calls its `Close`, if it has one |
 
-## Functions and objects of PHP
+## PHP functions and objects
 
 ```go
 ext.Func("next_month", func(ctx context.Context, date string) (any, error) {

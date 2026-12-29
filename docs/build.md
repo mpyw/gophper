@@ -1,10 +1,10 @@
-# One executable
+# gophper build
 
 `gophper build` puts a PHP app and gophper into one file.
 The file runs where neither PHP nor gophper is installed.
 It needs no Go and no C compiler to make.
 
-## A command-line tool
+## Build a command-line tool
 
 ```sh
 gophper build -o tool ./tool php bin/console
@@ -28,7 +28,7 @@ The options `-d KEY=VALUE`, `-c FILE` and `-n` of PHP go before the script:
 gophper build -o tool ./tool php -d memory_limit=512M bin/console
 ```
 
-## A website
+## Build a web app
 
 ```sh
 gophper build -o site ./site serve --root public
@@ -67,7 +67,7 @@ They go before the directory.
 > Every other file goes in, and anyone who has the executable can read it.
 > Leave out secrets with `--exclude .env`, and pass them as environment variables or with `-e`.
 
-## Another system
+## Build for another OS
 
 Download the gophper of the other system, and build on it:
 
@@ -82,7 +82,7 @@ This works for Linux, macOS and Windows, from any of them.
 | macOS | The executable has an ad-hoc signature, as Go programs do. `codesign --force --sign IDENTITY` replaces it. |
 | Windows | It has none. `signtool` can add one. |
 
-## Where the files go
+## Where the app is unpacked
 
 The first run unpacks the app. Later runs use the same files.
 
@@ -103,7 +103,7 @@ A server reaches its own files only, so name the other directory with `--mount`:
 
 Old directories stay until you delete them.
 
-## The gophper inside
+## Run gophper from the executable
 
 `--gophper` as the first argument runs gophper instead of the app:
 

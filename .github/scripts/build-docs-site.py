@@ -16,7 +16,7 @@ sections that follow it nest under a link-less "NAME" parent in the left nav
 (a nested SUMMARY.md for literate-nav); `<!-- nav-group: none -->` (or an empty
 name) returns to the top level. The markers are GitHub-invisible HTML comments
 and are stripped from the built pages. docs/*.md pages default to the end of the
-nav, top-level; DOC_NAV instead nests each page that the README's "Documentation"
+nav, top-level; DOC_NAV instead nests each page that the README's "Reference"
 links under the group that the README has it in.
 
 Hero title: the README's decorative banner `<h1>` (the centered project title,
@@ -57,19 +57,19 @@ ASSETS = {
     ".github/assets/social-preview.png": "assets/social-preview.png",
 }
 
-# docs/*.md nav placement. The README's "Documentation" has a "### " heading for
+# docs/*.md nav placement. The README's "Reference" has a "### " heading for
 # each group of pages, and a table that links the pages, in order. The nav has the
 # same groups after that section, so that both name a topic in the same place.
 # doc_nav gives each page its `group` and the page that it comes `after`. A page of
 # another place is appended at the end of the nav, top-level.
-GUIDE_RE = re.compile(r"^## Documentation\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
+GUIDE_RE = re.compile(r"^## Reference\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 GROUP_OR_PAGE_RE = re.compile(r"^### (.+?)[ \t]*$|^\| \[[^\]]+\]\(docs/([\w-]+\.md)\) \|", re.MULTILINE)
 
 
 def doc_nav(readme: str) -> dict[str, dict[str, str]]:
-    """Each docs page that the README's "Documentation" links, with its place."""
+    """Each docs page that the README's "Reference" links, with its place."""
     nav: dict[str, dict[str, str]] = {}
-    group, after, last = "", "", "documentation.md"
+    group, after, last = "", "", "reference.md"
     guide = GUIDE_RE.search(readme)
     for m in GROUP_OR_PAGE_RE.finditer(guide[1] if guide else ""):
         if m[1]:

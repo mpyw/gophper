@@ -117,7 +117,7 @@ Cannot write to get-only virtual property Account::$balance
 | A Go class extends a Go class | `Extends("Account")`. The Go struct embeds the parent, as `SavingsAccount` does. |
 | A PHP class extends a Go class | `Open()` on the Go class. It is `final` otherwise. |
 | A class implements an interface | `Implements("Countable")`, with every method defined |
-| A class is an exception | `Extends("RuntimeException")`. `*T` must be an `error`. See [Errors](errors.md). |
+| A class is an exception | `Extends("RuntimeException")`. `*T` must be an `error`. See [Errors and exceptions](errors.md). |
 
 A Go function that takes `*Account` also accepts a `SavingsAccount`. It gets the embedded `Account`.
 

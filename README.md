@@ -43,7 +43,7 @@ $ gophper --version
 gophper version v0.2.0 (PHP 8.6.0, gophper-wasm v0.3.0, go1.27.3 darwin/arm64)
 ```
 
-## Usage: As a Library
+## Use as a Go library
 
 ```sh
 go get github.com/mpyw/gophper
@@ -97,7 +97,7 @@ See [Extensions in Go](docs/extensions.md).
 > PHP is a lot of code. It adds about 180 MB to your program, or 150 MB with `-ldflags "-s -w"`, and the first `go build` takes a few minutes.
 > Later builds take it from Go's build cache.
 
-## Usage: As a Tool
+## Use as a command
 
 Run PHP:
 
@@ -132,47 +132,42 @@ gophper build -o site ./my-app serve --root public
 > [!TIP]
 > A symlink named `php` that points to `gophper` behaves like `gophper php`.
 
-## Documentation
+## Reference
 
 <!-- site:skip -->
 The [documentation site](https://mpyw.github.io/gophper/) has these pages for each version.
 <!-- /site:skip -->
 
-### Extensions in Go
-
-| Page | What it is about |
-| --- | --- |
-| [Overview](docs/extensions.md) | A first extension, and everything one can define |
-| [Functions](docs/functions.md) | Parameters, defaults, references, and the types that reflection shows |
-| [Types](docs/types.md) | Which PHP type each Go type becomes |
-| [Classes](docs/classes.md) | Constructors, methods, properties, inheritance, `clone`, and cleanup |
-| [Interfaces and enums](docs/interfaces.md) | Interfaces that PHP classes implement for Go, and backed enums |
-| [Errors](docs/errors.md) | Which exception a Go error becomes |
-| [Calling PHP](docs/calling-php.md) | Callbacks, iterators, streams, and PHP's own functions and objects |
-| [In production](docs/production.md) | HTTP servers, concurrency, tests, IDE stubs, and limits |
-
-### Go library
+### Go API
 
 | Page | What it is about |
 | --- | --- |
 | [Engine](docs/engine.md) | The packages, the methods, and the sandbox around PHP |
+| [Extensions in Go](docs/extensions.md) | A first extension, everything one can define, and the limits |
+| [Functions](docs/functions.md) | Parameters, defaults, references, and the types that reflection shows |
+| [Types](docs/types.md) | Which PHP type each Go type becomes |
+| [Classes](docs/classes.md) | Constructors, methods, properties, inheritance, `clone`, and cleanup |
+| [Interfaces and enums](docs/interfaces.md) | Interfaces that PHP classes implement for Go, and backed enums |
+| [Errors and exceptions](docs/errors.md) | Which exception a Go error becomes |
+| [Calling PHP](docs/calling-php.md) | Callbacks, iterators, streams, and PHP's own functions and objects |
+| [Servers and tests](docs/production.md) | HTTP servers, concurrency, memory, tests, and IDE stubs |
 
 ### Command line
 
 | Page | What it is about |
 | --- | --- |
 | [The gophper command](docs/command.md) | The subcommands, the global options, and `gophper php` |
-| [One executable](docs/build.md) | `gophper build`: an app and gophper in one file |
 | [gophper serve](docs/serve.md) | A PHP app over HTTP or HTTPS |
 | [gophper fcgi](docs/fcgi.md) | A FastCGI server behind nginx or Caddy |
 | [Options for serve and fcgi](docs/server-options.md) | Mounts, workers, memory, opcache, and php.ini |
+| [gophper build](docs/build.md) | Makes one executable of an app and gophper |
 
-### PHP
+### Compatibility
 
 | Page | What it is about |
 | --- | --- |
-| [What works in PHP](docs/php.md) | The built-in extensions, and what differs from native PHP |
-| [PHP packages](docs/packages.md) | The test suites of Laravel, Symfony and others, against native PHP |
+| [PHP features](docs/php.md) | The built-in extensions, and what differs from native PHP |
+| [Tested PHP packages](docs/packages.md) | The test suites of Laravel, Symfony and others, against native PHP |
 | [Windows](docs/windows.md) | Paths, processes and users on Windows |
 
 ## Examples

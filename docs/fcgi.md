@@ -6,6 +6,8 @@ gophper fcgi --listen unix:/run/gophper.sock --mount /var/www -d max_execution_t
 
 The web server chooses the script, as with php-fpm.
 
+## Options
+
 | Option | Meaning | php-fpm equivalent |
 | --- | --- | --- |
 | `--listen ADDR` | TCP address, or `unix:/path/to.sock`. Default: `127.0.0.1:9000`. Linux abstract sockets (`unix:@name`) are refused, as they have no permissions. | `listen` |
@@ -14,6 +16,10 @@ The web server chooses the script, as with php-fpm.
 | `--limit-extensions EXT` | An extension a script may have. Repeatable. Default: `.php` and `.phar` | `security.limit_extensions` |
 | `--ping-path PATH` | Answers `pong` | `ping.path` |
 | `--status-path PATH` | Answers counters as text | `pm.status_path` |
+
+[Options for serve and fcgi](server-options.md) lists the rest.
+
+## Web server configuration
 
 nginx:
 
@@ -40,5 +46,3 @@ example.com {
 > [!NOTE]
 > Every FastCGI param reaches `$_SERVER` unchanged, including `SCRIPT_NAME` and `PATH_INFO`.
 > `SCRIPT_FILENAME` must be inside a `--mount`.
-
-[Options for serve and fcgi](server-options.md) lists the rest.

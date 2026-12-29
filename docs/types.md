@@ -86,7 +86,7 @@ center(): Argument #1 ($points)[1]["y"] must be of type float, string given
 | `[]T` | Needs a list, with the keys 0, 1, 2 and so on |
 | A nil slice as a result | `[]` |
 
-## A type of your own
+## Custom types
 
 `Convert` tells how a Go type appears in PHP.
 
@@ -114,7 +114,7 @@ float
 A pair of existing functions is often enough: `ext.Convert(uuid.UUID.String, uuid.Parse)`.
 With `nil` as the second argument, the type works only as a result.
 
-## Values in an any
+## The any type
 
 | PHP value | Go value |
 | --- | --- |

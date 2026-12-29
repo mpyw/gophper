@@ -1,4 +1,4 @@
-# PHP packages
+# Tested PHP packages
 
 gophper runs popular packages from Packagist as native PHP does.
 Each package's own test suite ran twice: with native PHP 8.5, and with gophper.

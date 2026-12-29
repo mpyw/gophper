@@ -1,4 +1,4 @@
-# Errors
+# Errors and exceptions
 
 A Go function that returns an `error` throws an exception.
 
@@ -44,7 +44,7 @@ KeyError: no such key: color
 InvalidArgumentException: bad value: other
 ```
 
-## Which class is thrown
+## Which exception is thrown
 
 The first row that fits decides:
 

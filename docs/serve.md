@@ -8,6 +8,8 @@ Workers serve the requests, as php-fpm's children do.
 Each is a long-lived PHP instance that serves one request at a time.
 PHP resets its state between them.
 
+## Routing
+
 Requests are routed like Caddy's `php_server`:
 
 | Request | Result |
@@ -17,6 +19,8 @@ Requests are routed like Caddy's `php_server`:
 | A directory | Runs its index file |
 | Anything else | Runs the front controller, `index.php` |
 | A path with a segment that starts with `.`, such as `/.env` | 404, except `/.well-known` |
+
+## Options
 
 | Option | Meaning |
 | --- | --- |
@@ -36,13 +40,17 @@ Requests are routed like Caddy's `php_server`:
 > Beyond 1 MiB, it waits in a file in the system's temporary directory.
 > With `--max-body 0`, that file can grow without limit.
 
+[Options for serve and fcgi](server-options.md) lists the rest.
+
+## Laravel and similar apps
+
 For a Laravel-style layout, run from the project directory.
 `--mount` defaults to the current directory, so PHP reaches `vendor/` and `storage/` outside `public/`.
 [`examples/todos`](https://github.com/mpyw/gophper/tree/main/examples) is a Laravel 13 app that runs this way.
+
+## Behind a web server
 
 > [!TIP]
 > For HTTP/3, compression or several sites in one server, put a web server in front.
 > Caddy's `reverse_proxy` can point at `gophper serve`.
 > Caddy's `php_fastcgi` and nginx's `fastcgi_pass` can point at `gophper fcgi`.
-
-[Options for serve and fcgi](server-options.md) lists the rest.

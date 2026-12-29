@@ -1,6 +1,6 @@
-# In production
+# Servers and tests
 
-## An HTTP server
+## Extensions in a server
 
 `server.PHPConfig` has `Extensions` too, for `NewHTTPHandler` and the FastCGI server.
 
@@ -86,15 +86,3 @@ PHP cannot see how much memory Go holds for it, and Go cannot see PHP's.
 | --- | --- |
 | Go got a PHP value | Go's garbage collector frees it. PHP asks for a collection when its own memory has grown. |
 | An object of a PHP subclass of a Go class | It stays until the Go function that got it returns. For a long loop over such objects, take `iter.Seq[*gophper.Object]`. |
-
-## Limits
-
-| Not available | Use instead |
-| --- | --- |
-| Extending a built-in class that is no exception | Hold its object in a `*gophper.Object` |
-| `__get`, `__set`, `__call` and other magic methods | `Property` and `Method`, which have types |
-| Static properties | Static methods and Go variables |
-| Abstract classes, traits | [Interfaces](interfaces.md) |
-| Intersection types, such as `A&B` | `*gophper.Object`, checked in Go |
-| Resources other than streams | Objects of a class |
-| `new` in a default value | `null`, filled in by Go |

@@ -89,7 +89,7 @@ function hello(): string {}
 > [!NOTE]
 > References are written back only if the Go function returns no error.
 
-## Calls
+## Calls from PHP
 
 ```php
 echo greet("Ann"), "\n";
@@ -125,7 +125,7 @@ A call follows the rules of a PHP function that you write yourself:
 | `null` for a type without `null` | A `TypeError` |
 | Too many arguments | An `ArgumentCountError`, as for a built-in function |
 
-## More about a function
+## Return type, doc comment and deprecation
 
 | Call | What it does |
 | --- | --- |
@@ -133,7 +133,7 @@ A call follows the rules of a PHP function that you write yourself:
 | `Doc(text)` | Adds a doc comment. gophper adds the `@param` and `@return` lines itself. |
 | `Deprecated(message)` | Adds `#[Deprecated]`, so PHP warns at each call |
 
-## Without types
+## Untyped functions
 
 A function may also take whatever comes: `func(ctx context.Context, args ...any) (any, error)`.
-PHP then sees `mixed`. [Types](types.md#values-in-an-any) lists what an `any` holds.
+PHP then sees `mixed`. [Types](types.md#the-any-type) lists what an `any` holds.

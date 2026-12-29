@@ -1,4 +1,4 @@
-# What works in PHP
+# PHP features
 
 ## Built-in extensions
 
@@ -26,7 +26,7 @@ A php.ini may still have a line such as `extension=intl` or `zend_extension=xdeb
 > [!NOTE]
 > ldap and memcached have no SASL. A simple bind works, and so does LDAP over TLS.
 
-## Features
+## Status of each feature
 
 | Feature | Status |
 | --- | --- |
@@ -34,7 +34,7 @@ A php.ini may still have a line such as `extension=intl` or `zend_extension=xdeb
 | Fatal errors, `exit()`, shutdown functions | Works |
 | `max_execution_time`, `set_time_limit()` | Works. The timer runs in Go, since WASI has no signals. |
 | `pcntl`: signals, `pcntl_alarm()`, `pcntl_waitpid()` | Works. `gophper php` passes `SIGINT`, `SIGTERM`, `SIGHUP`, `SIGUSR1` and others to PHP, so `artisan queue:work` stops cleanly. A signal without a handler ends `gophper php` by that signal, so a parent process sees it. `pcntl_exec()` runs the program as a child and exits with its status. |
-| `pcntl_fork()` | Works in `gophper php`, on Unix and Windows. See [its limits](#limits-of-fork). |
+| `pcntl_fork()` | Works in `gophper php`, on Unix and Windows. See [its limits](#limits-of-pcntl_fork). |
 | opcache | In `serve` and `fcgi`, each worker keeps compiled scripts in its own shared memory, 64 MB. A file cache keeps them between workers, and for fresh instances. Raise the size with `-d opcache.memory_consumption=128`. The CLI leaves opcache off, as native PHP does. |
 | APCu | In `serve` and `fcgi`, each worker has a cache of its own, 32 MB. Workers do not share entries. |
 | Sockets | Works: TCP, UDP, Unix and raw sockets, IPv4 and IPv6, multicast, `stream_select`, and the `http://` wrapper. An option that the host's system lacks fails. |
@@ -75,7 +75,7 @@ A php.ini may still have a line such as `extension=intl` or `zend_extension=xdeb
 > Go cannot preempt the translated code. PHP gives the Go scheduler a turn every so many VM instructions.
 > A long loop inside one C function, such as a huge `preg_match`, holds its thread until it returns.
 
-## Limits of fork
+## Limits of pcntl_fork()
 
 The child gets a copy of PHP's memory, and goes on after `pcntl_fork()`.
 The more memory the script uses, the longer the copy takes. On an Apple Silicon Mac it is about 4 ms for a small script, and 20 ms with 200 MiB.

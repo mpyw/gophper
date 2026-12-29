@@ -122,7 +122,7 @@ class ComposeNavTests(unittest.TestCase):
 
     def test_the_groups_and_the_order_are_those_of_the_readme(self):
         readme = (
-            "## Documentation\n\n### Data\n\n| Page | What it is about |\n| --- | --- |\n"
+            "## Reference\n\n### Data\n\n| Page | What it is about |\n| --- | --- |\n"
             "| [Models](docs/models.md) | x |\n"
             "| [Search](docs/search.md) | x |\n\n### Time\n\n"
             "| [Dates](docs/dates.md) | x |\n\n## Next\n\n### Other\n\n| [No](docs/no.md) | x |\n"
@@ -130,23 +130,23 @@ class ComposeNavTests(unittest.TestCase):
         self.assertEqual(
             b.doc_nav(readme),
             {
-                "models.md": {"group": "Data", "after": "documentation.md"},
-                "search.md": {"group": "Data", "after": "documentation.md"},
+                "models.md": {"group": "Data", "after": "reference.md"},
+                "search.md": {"group": "Data", "after": "reference.md"},
                 "dates.md": {"group": "Time", "after": "search.md"},
             },
         )
 
-    def test_the_groups_follow_documentation(self):
+    def test_the_groups_follow_reference(self):
         readme_nav = [
             ("index.md", "Home", None),
-            ("documentation.md", "Documentation", None),
+            ("reference.md", "Reference", None),
             ("examples.md", "Examples", None),
         ]
         doc_entries = [(n, n, b.DOC_NAV[n]["group"], b.DOC_NAV[n]["after"]) for n in b.DOC_NAV]
         errors: list[str] = []
         nav = b.compose_nav(readme_nav, doc_entries, errors.append)
         names = [n for n, _t, _g in nav]
-        self.assertEqual(names, ["index.md", "documentation.md", *b.DOC_NAV, "examples.md"])
+        self.assertEqual(names, ["index.md", "reference.md", *b.DOC_NAV, "examples.md"])
         self.assertEqual({g for n, _t, g in nav if n in b.DOC_NAV}, {v["group"] for v in b.DOC_NAV.values()})
         self.assertEqual(errors, [])
 
@@ -393,11 +393,11 @@ class ResolveTests(unittest.TestCase):
 
 
 class ReadmeTableTests(unittest.TestCase):
-    README = "## Documentation\n\n### A\n\n| [X](docs/x.md) | x |\n| [Y](docs/y.md) | y |\n"
+    README = "## Reference\n\n### A\n\n| [X](docs/x.md) | x |\n| [Y](docs/y.md) | y |\n"
 
     def test_the_readme_links_each_page(self):
         self.assertEqual(d.readme_errors(self.README, {"x.md", "y.md"}), [])
-        self.assertEqual(d.readme_errors(self.README, {"x.md", "y.md", "z.md"}), ["README.md: Documentation has no row for docs/z.md"])
+        self.assertEqual(d.readme_errors(self.README, {"x.md", "y.md", "z.md"}), ["README.md: Reference has no row for docs/z.md"])
         self.assertEqual(len(d.readme_errors(self.README, {"x.md"})), 1)
 
 

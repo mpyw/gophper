@@ -8,7 +8,7 @@ example, must be a full GitHub URL. MkDocs' strict build fails on such a link
 too, but only in the Pages workflow. This runs in well under a second, with the
 standard library.
 
-The README's "Documentation" links each page. The site's menu comes from there.
+The README's "Reference" links each page. The site's menu comes from there.
 
 No Markdown file that git tracks has the marker of a merge conflict.
 
@@ -52,10 +52,10 @@ SCHEME_RE = re.compile(r"[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 
 
 def readme_errors(readme: str, pages: set[str]) -> list[str]:
-    """Each docs page that the README's "Documentation" doesn't link, or links without there being one."""
+    """Each docs page that the README's "Reference" doesn't link, or links without there being one."""
     linked = set(_b.doc_nav(readme))
-    return [f"README.md: Documentation has no row for docs/{p}" for p in sorted(pages - linked)] + [
-        f"README.md: Documentation has a row for docs/{p}, which doesn't exist" for p in sorted(linked - pages)
+    return [f"README.md: Reference has no row for docs/{p}" for p in sorted(pages - linked)] + [
+        f"README.md: Reference has a row for docs/{p}, which doesn't exist" for p in sorted(linked - pages)
     ]
 
 
