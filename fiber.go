@@ -1,6 +1,7 @@
 package gophper
 
 import (
+	"errors"
 	"iter"
 	"runtime/debug"
 
@@ -15,10 +16,15 @@ import (
 // coroutine of the one that resumed it, and iter.Pull hands over without the
 // scheduler. A panic, which ends the run, goes the same way up to the main
 // stack.
+//
+//declscope:shared // an instance has one
 type fiberSet struct {
+	//declscope:private
 	current *fiber
-	fibers  map[int32]*fiber
-	last    int32
+	//declscope:private
+	fibers map[int32]*fiber
+	//declscope:private
+	last int32
 }
 
 type fiber struct {
@@ -34,6 +40,7 @@ type fiber struct {
 // fiberFreed is the panic value that unwinds a fiber nobody will resume.
 type fiberFreed struct{}
 
+//declscope:shared // an instance has one
 func newFiberSet() *fiberSet {
 	main := &fiber{}
 	return &fiberSet{current: main, fibers: map[int32]*fiber{0: main}}
@@ -41,6 +48,8 @@ func newFiberSet() *fiberSet {
 
 // add returns the number of a new fiber, which starts with the function at
 // entry in the guest's table.
+//
+//declscope:shared // the guest's imports call it
 func (s *fiberSet) add(m *base.Module, entry, end, top int32) int32 {
 	f := &fiber{end: end}
 	f.next, f.stop = iter.Pull(func(yield func(struct{}) bool) {
@@ -53,7 +62,11 @@ func (s *fiberSet) add(m *base.Module, entry, end, top int32) int32 {
 		debug.SetPanicOnFault(true)
 		f.yield = yield
 		m.G0, m.G4 = top, end
-		m.T0[entry].(func(*base.Module))(m)
+		start, ok := m.T0[entry].(func(*base.Module))
+		if !ok {
+			panic(errors.New("gophper: the entry of a fiber is no function"))
+		}
+		start(m)
 	})
 	s.last++
 	s.fibers[s.last] = f
@@ -61,6 +74,8 @@ func (s *fiberSet) add(m *base.Module, entry, end, top int32) int32 {
 }
 
 // switchTo runs the fiber to, and returns once another switches back.
+//
+//declscope:shared // the guest's imports call it
 func (s *fiberSet) switchTo(m *base.Module, to int32) {
 	from, f := s.current, s.fibers[to]
 	stack := m.G0
@@ -77,10 +92,9 @@ func (s *fiberSet) switchTo(m *base.Module, to int32) {
 	m.G0, m.G4 = stack, from.end
 }
 
-// suspended tells whether a fiber waits to go on.
-func (s *fiberSet) suspended() bool { return len(s.fibers) > 1 }
-
 // free ends a fiber that is not running.
+//
+//declscope:shared // the guest's imports call it
 func (s *fiberSet) free(id int32) {
 	if f := s.fibers[id]; f != nil {
 		delete(s.fibers, id)
@@ -89,6 +103,8 @@ func (s *fiberSet) free(id int32) {
 }
 
 // close ends the fibers that are left, after the main stack has returned.
+//
+//declscope:shared // an instance has one
 func (s *fiberSet) close() {
 	delete(s.fibers, 0)
 	for id := range s.fibers {

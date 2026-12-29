@@ -63,7 +63,7 @@ func TestExportIPC(t *testing.T) {
 }
 
 func TestIPCControlErrors(t *testing.T) {
-	ns := NewNamespace(NamespaceMemory)
+	ns := newIPCNamespace(ipcNamespaceMemory)
 	g, other := newGuest(t, ns), newGuest(t, ns)
 	other.who = permissionUser{uid: 7, gid: 7}
 	id := g.msgGet(1, ipcCreate|0o600)
@@ -123,7 +123,7 @@ func TestIPCBlockDone(t *testing.T) {
 }
 
 func TestIPCClose(t *testing.T) {
-	ns := NewNamespace(100)
+	ns := newIPCNamespace(100)
 	a, b := newGuest(t, ns), newGuest(t, ns)
 	seg := a.shmGet(1, 100, ipcCreate|0o600)
 	h := a.attach(seg, 0)
@@ -142,7 +142,7 @@ func TestIPCClose(t *testing.T) {
 }
 
 func TestIPCFork(t *testing.T) {
-	ns := NewNamespace(NamespaceMemory)
+	ns := newIPCNamespace(ipcNamespaceMemory)
 	parent := newGuest(t, ns)
 	seg := parent.shmGet(1, 10, ipcCreate|0o600)
 	h := parent.attach(seg, 0)

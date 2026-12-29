@@ -27,7 +27,7 @@ func newSystemPaths(readOnly string) systemPathExports {
 			return "", false, false
 		}
 		return path, !strings.HasPrefix(path, readOnly), true
-	}, noSystemDescriptor, &SystemCreate{})
+	}, noSystemDescriptor, [3]any{}, &SystemCreate{})
 	return systemPathExports{from: func(context.Context) *System { return s }}
 }
 
@@ -72,6 +72,15 @@ func TestSystemPathErrors(t *testing.T) {
 		{"chown read-only", func(p, n uint32) int32 { return x.chown(ctx, m, p, n, -1, -1, 1) }, ro, wasi.EROFS},
 		{"chown keeping both", func(p, n uint32) int32 { return x.chown(ctx, m, p, n, -1, -1, 1) }, file, 0},
 		{"lchown keeping both", func(p, n uint32) int32 { return x.chown(ctx, m, p, n, -1, -1, 0) }, file, 0},
+		{"mkfifo unmapped", func(p, n uint32) int32 { return x.mkfifo(ctx, m, p, n, 0o600) }, "/unmapped", wasi.ENOENT},
+		{"mkfifo read-only", func(p, n uint32) int32 { return x.mkfifo(ctx, m, p, n, 0o600) }, ro, wasi.EROFS},
+		{"mkfifo that exists", func(p, n uint32) int32 { return x.mkfifo(ctx, m, p, n, 0o600) }, file, wasi.EEXIST},
+		{"mkfifo under a file", func(p, n uint32) int32 { return x.mkfifo(ctx, m, p, n, 0o600) }, filepath.Join(file, "x"), wasi.ENOTDIR},
+		{"times unmapped", func(p, n uint32) int32 { return x.times(ctx, m, p, n, 1, 1) }, "/unmapped", wasi.ENOENT},
+		{"times read-only", func(p, n uint32) int32 { return x.times(ctx, m, p, n, 1, 1) }, ro, wasi.EROFS},
+		{"times missing", func(p, n uint32) int32 { return x.times(ctx, m, p, n, 1, 1) }, filepath.Join(dir, "missing"), wasi.ENOENT},
+		{"space unmapped", func(p, n uint32) int32 { return x.space(ctx, m, p, n, 512) }, "/unmapped", wasi.ENOENT},
+		{"space missing", func(p, n uint32) int32 { return x.space(ctx, m, p, n, 512) }, filepath.Join(dir, "missing"), wasi.ENOENT},
 		{"lchown missing", func(p, n uint32) int32 { return x.chown(ctx, m, p, n, -1, -1, 0) }, filepath.Join(dir, "missing"), wasi.ENOENT},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -118,6 +127,7 @@ func TestSystemPathStat(t *testing.T) {
 		for i := range out {
 			out[i], _ = m.Memory().ReadUint32Le(512 + uint32(i)*4)
 		}
+		out[0] &^= 0o170000 // the type, which TestSystemPathTypes covers
 		return out
 	}
 
@@ -256,5 +266,75 @@ func TestSystemAccessReadOnly(t *testing.T) {
 	}
 	if err := systemAccess(filepath.Join(dir, "missing"), 4); systemErrno(err) != wasi.ENOENT {
 		t.Errorf("missing: %v", err)
+	}
+}
+
+// The type, the block size and the blocks of stat, the times, and a FIFO.
+func TestSystemPathTypes(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "f")
+	if err := os.WriteFile(file, make([]byte, 5000), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	x := newSystemPaths("/nothing-read-only")
+	m := newGuest(t)
+	ctx := context.Background()
+	stat := func(path string) (kind uint32, size, blocks uint64) {
+		t.Helper()
+		ptr, n := putSystemPath(m, path)
+		if errno := x.stat(ctx, m, ptr, n, 1, 512); errno != 0 {
+			t.Fatalf("stat %s: errno %d", path, errno)
+		}
+		var out [6]uint32
+		for i := range out {
+			out[i], _ = m.Memory().ReadUint32Le(512 + uint32(i)*4)
+		}
+		return out[0] & 0o170000, uint64(out[3]), uint64(out[4]) | uint64(out[5])<<32
+	}
+	if kind, size, blocks := stat(file); kind != systemTypeRegular || size < 512 || blocks < 8 {
+		t.Errorf("a file: type %o, block size %d, %d blocks", kind, size, blocks)
+	}
+	if kind, _, _ := stat(dir); kind != systemTypeDirectory {
+		t.Errorf("a directory: type %o", kind)
+	}
+
+	for _, want := range []int64{1600000000, 100, -100} {
+		ptr, n := putSystemPath(m, file)
+		if errno := x.times(ctx, m, ptr, n, want, want); errno != 0 {
+			t.Fatalf("times %d: errno %d", want, errno)
+		}
+		st, err := os.Stat(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := st.ModTime().Unix(); got != want {
+			t.Errorf("time %d, want %d", got, want)
+		}
+	}
+
+	ptr, n := putSystemPath(m, file)
+	if errno := x.space(ctx, m, ptr, n, 512); errno != 0 {
+		t.Fatalf("space: errno %d", errno)
+	}
+	var space [4]uint64
+	for i := range space {
+		lo, _ := m.Memory().ReadUint32Le(512 + uint32(i)*8)
+		hi, _ := m.Memory().ReadUint32Le(516 + uint32(i)*8)
+		space[i] = uint64(lo) | uint64(hi)<<32
+	}
+	if space[0] == 0 || space[1] == 0 || space[2] > space[1] || space[3] > space[1] {
+		t.Errorf("space: %v", space)
+	}
+
+	if runtime.GOOS == "windows" {
+		return
+	}
+	fifo := filepath.Join(dir, "p")
+	ptr, n = putSystemPath(m, fifo)
+	if errno := x.mkfifo(ctx, m, ptr, n, 0o600); errno != 0 {
+		t.Fatalf("mkfifo: errno %d", errno)
+	}
+	if kind, _, _ := stat(fifo); kind != systemTypeFIFO {
+		t.Errorf("a FIFO: type %o", kind)
 	}
 }

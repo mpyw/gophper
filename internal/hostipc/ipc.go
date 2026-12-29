@@ -121,7 +121,7 @@ type IPC struct {
 // namespace of its own, which no other instance sees.
 func NewIPC(run wasi.Run, ns *Namespace) *IPC {
 	if ns == nil {
-		ns = NewNamespace(NamespaceMemory)
+		ns = newIPCNamespace(ipcNamespaceMemory)
 	}
 	return &IPC{
 		run: run, ns: ns, who: permissionCurrentUser(), pid: int32(os.Getpid()),

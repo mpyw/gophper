@@ -8,7 +8,7 @@ import (
 )
 
 func TestNamespaceKeys(t *testing.T) {
-	ns := NewNamespace(NamespaceMemory)
+	ns := newIPCNamespace(ipcNamespaceMemory)
 	a, b := newGuest(t, ns), newGuest(t, ns)
 	a.is("missing", a.msgGet(5, 0o600), -wasi.ENOENT)
 	id := a.msgGet(5, ipcCreate|0o600)
@@ -32,7 +32,7 @@ func TestNamespaceKeys(t *testing.T) {
 }
 
 func TestNamespaceLimit(t *testing.T) {
-	ns := NewNamespace(NamespaceMemory)
+	ns := newIPCNamespace(ipcNamespaceMemory)
 	ns.queues.limit = 1
 	g := newGuest(t, ns)
 	g.is("first", g.msgGet(1, ipcCreate), 0)
@@ -41,7 +41,7 @@ func TestNamespaceLimit(t *testing.T) {
 }
 
 func TestNamespaceObject(t *testing.T) {
-	ns := NewNamespace(NamespaceMemory)
+	ns := newIPCNamespace(ipcNamespaceMemory)
 	for _, kind := range []int32{0, namespaceSegment, namespaceSet, namespaceQueue, 4} {
 		if o := ns.object(kind, 0); o != nil {
 			t.Errorf("kind %d: %v", kind, o)

@@ -13,7 +13,7 @@ import (
 )
 
 func TestShmGet(t *testing.T) {
-	g := newGuest(t, NewNamespace(1000))
+	g := newGuest(t, newIPCNamespace(1000))
 	id := g.shmGet(1, 600, ipcCreate|0o600)
 	for _, tt := range []struct {
 		name  string
@@ -38,7 +38,7 @@ func TestShmGet(t *testing.T) {
 }
 
 func TestShmReadWrite(t *testing.T) {
-	ns := NewNamespace(NamespaceMemory)
+	ns := newIPCNamespace(ipcNamespaceMemory)
 	a, b := newGuest(t, ns), newGuest(t, ns)
 	const size = 5 << 30 / 2 // Over 2 GiB, and never written in full.
 	id := a.shmGet(1, size, ipcCreate|0o600)
@@ -73,7 +73,7 @@ func TestShmReadWrite(t *testing.T) {
 }
 
 func TestShmContents(t *testing.T) {
-	ns := NewNamespace(NamespaceMemory)
+	ns := newIPCNamespace(ipcNamespaceMemory)
 	a, b := newGuest(t, ns), newGuest(t, ns)
 	id := a.shmGet(1, 10, ipcCreate|0o600)
 	ha, hb := a.attach(id, 0), b.attach(id, 0)
@@ -84,7 +84,7 @@ func TestShmContents(t *testing.T) {
 }
 
 func TestShmAttach(t *testing.T) {
-	ns := NewNamespace(NamespaceMemory)
+	ns := newIPCNamespace(ipcNamespaceMemory)
 	g, other := newGuest(t, ns), newGuest(t, ns)
 	other.who = permissionUser{uid: 7, gid: 7}
 	id := g.shmGet(1, 10, ipcCreate|0o604)
@@ -101,7 +101,7 @@ func TestShmAttach(t *testing.T) {
 }
 
 func TestShmRemoveAttached(t *testing.T) {
-	ns := NewNamespace(10)
+	ns := newIPCNamespace(10)
 	a, b := newGuest(t, ns), newGuest(t, ns)
 	id := a.shmGet(1, 10, ipcCreate|0o600)
 	h := a.attach(id, 0)
@@ -144,7 +144,7 @@ func TestShmStat(t *testing.T) {
 }
 
 func TestShmLock(t *testing.T) {
-	ns := NewNamespace(NamespaceMemory)
+	ns := newIPCNamespace(ipcNamespaceMemory)
 	a, b := newGuest(t, ns), newGuest(t, ns)
 	id := a.shmGet(1, 10, ipcCreate|0o600)
 	ha, hb := a.attach(id, 0), b.attach(id, 0)
@@ -172,7 +172,7 @@ func TestShmLock(t *testing.T) {
 // TestShmConcurrent has instances write and read whole segments, which must
 // never mix.
 func TestShmConcurrent(t *testing.T) {
-	ns := NewNamespace(NamespaceMemory)
+	ns := newIPCNamespace(ipcNamespaceMemory)
 	const size = 10000
 	var wg sync.WaitGroup
 	for i := range 4 {

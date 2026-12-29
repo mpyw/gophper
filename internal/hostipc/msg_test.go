@@ -68,7 +68,7 @@ func TestMsgSize(t *testing.T) {
 }
 
 func TestMsgErrors(t *testing.T) {
-	ns := NewNamespace(10)
+	ns := newIPCNamespace(10)
 	g, other := newGuest(t, ns), newGuest(t, ns)
 	other.who = permissionUser{uid: 7, gid: 7}
 	id := g.msgGet(1, ipcCreate|0o600)
@@ -95,7 +95,7 @@ func TestMsgErrors(t *testing.T) {
 
 func TestMsgReceiveBlocks(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ns := NewNamespace(NamespaceMemory)
+		ns := newIPCNamespace(ipcNamespaceMemory)
 		s, a, b, c := newGuest(t, ns), newGuest(t, ns), newGuest(t, ns), newGuest(t, ns)
 		id := s.msgGet(1, ipcCreate|0o600)
 		var text string
@@ -140,7 +140,7 @@ func TestMsgReceiveBlocks(t *testing.T) {
 
 func TestMsgSendBlocks(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ns := NewNamespace(NamespaceMemory)
+		ns := newIPCNamespace(ipcNamespaceMemory)
 		r, a, b := newGuest(t, ns), newGuest(t, ns), newGuest(t, ns)
 		id := r.msgGet(1, ipcCreate|0o600)
 		r.is("a shorter queue", r.set(namespaceQueue, id, 1000, 1000, 0o600, 10), 0)
@@ -187,7 +187,7 @@ func TestMsgSendBlocks(t *testing.T) {
 // TestMsgPermissionTaken ends blocked calls that a new mode does not allow.
 func TestMsgPermissionTaken(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ns := NewNamespace(NamespaceMemory)
+		ns := newIPCNamespace(ipcNamespaceMemory)
 		g, mine, other := newGuest(t, ns), newGuest(t, ns), newGuest(t, ns)
 		other.who = permissionUser{uid: 7, gid: 7}
 		id := g.msgGet(1, ipcCreate|0o666)

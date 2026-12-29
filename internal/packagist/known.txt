@@ -1,1 +1,8 @@
 # Tests that end differently with gophper: SUITE PATTERN # REASON
+guzzle GuzzleHttp\Test\UtilsTest::testProvidesDefaultCaBundler # looks for openssl.cafile in php.ini or a file of Linux's; gophper has its bundle inside
+guzzle GuzzleHttp\Tests\Handler\StreamHandlerTest::testVerifyCanBeSetToPath # as above
+symfony-process Symfony\Component\Process\Tests\ProcessTest::testEnvCaseInsensitiveOnWindows # prints PATH, where gophper puts the directory of its php first
+laravel Illuminate\Tests\Database\DatabaseConnectorTest::testSqlServerConnectCallsCreateConnectionWithPreferredODBC # needs pdo_odbc, which gophper lacks
+phpseclib phpseclib3\Tests\Unit\Crypt\GCMTest::test256Vectors with data set * # libsodium has AES-GCM for CPUs with AES instructions only; the OpenSSL engine works
+twig Twig\Tests\IntegrationTest::testIntegration with data set "functions/dump*.test" # skipped where Xdebug is loaded, which gophper has built in
+symfony-http-foundation Symfony\Component\HttpFoundation\Tests\Session\Storage\Handler\PdoSessionHandlerTest::testReadLockedConvertsStreamToString # skipped where session.use_strict_mode is on, the default since PHP 8.6

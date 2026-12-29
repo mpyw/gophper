@@ -102,11 +102,11 @@ See [Extensions in Go](docs/extensions.md).
 Run PHP:
 
 ```sh
-gophper php -r 'echo "Hello from ", PHP_OS, "\n";'
+gophper php -r 'echo "Hello from PHP ", PHP_VERSION, "\n";'
 ```
 
 ```
-Hello from WASI
+Hello from PHP 8.6.0
 ```
 
 Serve a Laravel app over HTTP, from the project directory:
@@ -164,6 +164,7 @@ The [documentation site](https://mpyw.github.io/gophper/) has these pages for ea
 | Page | What it is about |
 | --- | --- |
 | [What works in PHP](docs/php.md) | The built-in extensions, and what differs from native PHP |
+| [PHP packages](docs/packages.md) | The test suites of Laravel, Symfony and others, against native PHP |
 | [Windows](docs/windows.md) | Paths, processes and users on Windows |
 
 ## Examples
@@ -183,7 +184,7 @@ On an Apple Silicon Mac:
 
 | Benchmark | Native PHP 8.5 (`php -n`) | gophper |
 | --- | --- | --- |
-| `testdata/bench.php` | 185 ms | 417 ms |
+| `testdata/bench.php` | 185 ms | 424 ms |
 
 gophper is about 2.3 times slower. There is no JIT.
 `gophper php -r 'echo 1;'` takes 17 ms.

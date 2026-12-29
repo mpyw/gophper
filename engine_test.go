@@ -382,7 +382,16 @@ func TestEngineDirNotFromEnv(t *testing.T) {
 	if got := run(""); got == gophper.HostToGuest(other) {
 		t.Errorf("without Dir: Env's directory %q", got)
 	}
-	if got, want := run(gophper.HostToGuest(dir)), gophper.HostToGuest(dir); !strings.EqualFold(got, want) {
+	// getcwd() has no symbolic links, and on macOS the directory for
+	// temporary files is behind one.
+	physical := dir
+	if runtime.GOOS != "windows" {
+		var err error
+		if physical, err = filepath.EvalSymlinks(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := run(gophper.HostToGuest(dir)), gophper.HostToGuest(physical); !strings.EqualFold(got, want) {
 		t.Errorf("with Dir: %q, want %q", got, want)
 	}
 }

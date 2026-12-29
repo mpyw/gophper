@@ -1,5 +1,7 @@
 //go:build unix
 
+//declscope:namespace compat
+
 package gophper_test
 
 import (

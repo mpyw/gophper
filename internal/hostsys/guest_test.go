@@ -26,7 +26,3 @@ type guestRun struct {
 
 func (r guestRun) Context() context.Context      { return r.ctx }
 func (r guestRun) Interruption() <-chan struct{} { return r.intr }
-
-// noSystemDescriptor is the SystemDescriptor of a guest whose files are
-// none of the host's.
-func noSystemDescriptor(int32) (uintptr, bool) { return 0, false }

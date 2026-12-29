@@ -8,6 +8,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"os/exec"
 	"sync"
 	"testing"
 	"time"
@@ -162,5 +163,81 @@ func TestTTYShared(t *testing.T) {
 	wg.Wait()
 	if ttyTestMode(t, program) != before {
 		t.Error("still in raw mode")
+	}
+}
+
+// ttyTestStopEnv makes TestTTYStopped the process that the test stops.
+const ttyTestStopEnv = "GOPHPER_TEST_TTY_STOP"
+
+// TestTTYStopped stops a process in raw mode as Ctrl-Z does. The terminal is
+// as before until it goes on, and raw again then.
+func TestTTYStopped(t *testing.T) {
+	if os.Getenv(ttyTestStopEnv) != "" {
+		tty := NewTTY(ttyTestRun{t.Context()}, [3]any{os.Stdin, os.Stdin, nil})
+		mode, _ := ttyTestCalls(t, tty)
+		if got := mode(0, 1); got != 0 {
+			t.Fatalf("tty_mode(0, 1) = %d", got)
+		}
+		for b := make([]byte, 1); b[0] != 'q'; {
+			if _, err := os.Stdin.Read(b); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tty.Close()
+		return
+	}
+	user, program := ttyTestTerminal(t)
+	before := ttyTestMode(t, program)
+	cmd := exec.Command(os.Args[0], "-test.run=^TestTTYStopped$")
+	cmd.Env = append(os.Environ(), ttyTestStopEnv+"=1")
+	cmd.Stdin = program
+	cmd.SysProcAttr = &unix.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cmd.Process.Kill() }() // It has ended, unless the test failed.
+	raw := func() bool { return ttyTestMode(t, program).Lflag&unix.ICANON == 0 }
+	until := func(what string, ok func() bool) {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); !ok(); time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("never ", what)
+			}
+		}
+	}
+	until("raw", raw)
+	for range 3 {
+		if err := cmd.Process.Signal(unix.SIGTSTP); err != nil {
+			t.Fatal(err)
+		}
+		until("stopped", func() bool {
+			var status unix.WaitStatus
+			pid, err := unix.Wait4(cmd.Process.Pid, &status, unix.WUNTRACED|unix.WNOHANG, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return pid != 0 && !status.Exited() // Stopped() is false for SIGSTOP on macOS.
+		})
+		// The kernel sets PENDIN itself when it goes back to whole lines.
+		after := ttyTestMode(t, program)
+		after.Lflag &^= unix.PENDIN
+		if after != before {
+			t.Errorf("mode is %+v, was %+v", after, before)
+		}
+		if err := cmd.Process.Signal(unix.SIGCONT); err != nil {
+			t.Fatal(err)
+		}
+		until("raw again", raw)
+	}
+	if _, err := user.WriteString("q"); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Error(err)
+	}
+	after := ttyTestMode(t, program)
+	after.Lflag &^= unix.PENDIN
+	if after != before {
+		t.Errorf("at the end, mode is %+v, was %+v", after, before)
 	}
 }

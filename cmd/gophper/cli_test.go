@@ -241,6 +241,13 @@ func TestCLIHelpUnknown(t *testing.T) {
 
 func TestCLIPHP(t *testing.T) {
 	dir := t.TempDir()
+	// getcwd() has no symbolic links, which macOS has before TMPDIR.
+	if runtime.GOOS != "windows" {
+		var err error
+		if dir, err = filepath.EvalSymlinks(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
 	cliWrite(t, filepath.Join(dir, "args.php"), `<?php echo implode(",", array_slice($argv, 1)), "|", stream_get_contents(STDIN), "|", getcwd();`)
 	for _, tt := range []struct {
 		name  string
@@ -277,13 +284,13 @@ func TestCLIPHPName(t *testing.T) {
 	}
 	// Under the name php, every argument goes to PHP, so the cache comes
 	// from the environment.
-	cmd := exec.Command(php, "-r", `echo PHP_OS;`)
+	cmd := exec.Command(php, "-r", `echo PHP_VERSION_ID >= 80600 ? 'PHP' : '';`)
 	cmd.Env = append(cmd.Environ(), "GOPHPER_CACHE_DIR="+cliCacheDir)
 	if cliCoverDir != "" {
 		cmd.Env = append(cmd.Env, "GOCOVERDIR="+cliCoverDir)
 	}
 	out, err := cmd.Output()
-	if err != nil || string(out) != "WASI" {
+	if err != nil || string(out) != "PHP" {
 		t.Errorf("%q, %v", out, err)
 	}
 }
@@ -716,5 +723,19 @@ func TestCLIFastCGIAbstractSocket(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(dir, "@gophper-test")); err != nil || string(b) != "kept" {
 		t.Errorf("the file: %q, %v", b, err)
+	}
+}
+
+// TestCLIUsage has PHP measure its CPU time, which is not the time that passes.
+func TestCLIUsage(t *testing.T) {
+	stdout, stderr, code := cliRun(t, t.TempDir(), "", "php", "-r", `
+		$cpu = function () { $u = getrusage(); return $u["ru_utime.tv_sec"] + $u["ru_stime.tv_sec"] + ($u["ru_utime.tv_usec"] + $u["ru_stime.tv_usec"]) / 1e6; };
+		$start = $cpu();
+		usleep(1500000);
+		echo $cpu() - $start < 0.75 ? "idle " : "busy ";
+		for ($start = $cpu(), $t = microtime(true); $cpu() - $start < 0.1 && microtime(true) - $t < 20;);
+		echo microtime(true) - $t < 20 ? "counts" : "stuck";`)
+	if stdout != "idle counts" || stderr != "" || code != 0 {
+		t.Errorf("got %q, stderr %q, exit %d", stdout, stderr, code)
 	}
 }

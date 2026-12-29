@@ -30,6 +30,7 @@ type Options struct {
 	// Processes lets PHP start host programs: proc_open, exec and the rest.
 	// A child runs outside FS, with the rights of the Go process. It shares
 	// a Stdin that is an *os.File, and reads the null device for any other.
+	// It also lets posix_kill reach any process of the host.
 	Processes bool
 	// Network lets PHP use TCP, UDP and DNS, with the network of the Go
 	// process. Without it, sockets fail with EACCES, and lookups fail as

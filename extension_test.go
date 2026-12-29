@@ -16,6 +16,7 @@ import (
 	"github.com/mpyw/gophper"
 )
 
+//declscope:shared // other tests run code this way too
 func runExtension(t *testing.T, e *gophper.Engine, args ...string) (string, int) {
 	t.Helper()
 	var out bytes.Buffer
@@ -41,6 +42,27 @@ func TestExtensionBundled(t *testing.T) {
 			// A php.ini may name it, as for a PHP that loads it from a file.
 			out, code := runExtension(t, newTestEngine(t), "-d", "extension="+name, "-r", `echo extension_loaded("`+name+`") ? "loaded" : "missing";`)
 			if code != 0 || out != "loaded" {
+				t.Errorf("exit %d\n%s", code, out)
+			}
+		})
+	}
+}
+
+// TestExtensionZendBundled has the lines that load opcache and Xdebug in a
+// php.ini from elsewhere. Both are built in, and other names still fail.
+func TestExtensionZendBundled(t *testing.T) {
+	for name, want := range map[string]string{
+		"opcache":                "yes",
+		"xdebug":                 "yes",
+		"Xdebug.so":              "yes",
+		"/usr/lib/php/xdebug.so": "yes",
+		"nope":                   "Failed loading Zend extension 'nope'",
+		"/usr/lib/nope.so":       "Failed loading /usr/lib/nope.so",
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, code := runExtension(t, newTestEngine(t), "-d", "zend_extension="+name, "-r",
+				`echo extension_loaded("xdebug") && extension_loaded("Zend OPcache") ? "yes" : "no";`)
+			if code != 0 || !strings.HasSuffix(out, "yes") || want == "yes" && out != want || !strings.Contains(out, want) {
 				t.Errorf("exit %d\n%s", code, out)
 			}
 		})

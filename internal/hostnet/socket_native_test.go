@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -393,7 +394,12 @@ func TestSocketNativeSendFull(t *testing.T) {
 			}
 			h.x.close(h.ctx, 2)
 			f.x.close(f.ctx, 2)
-			if n := h.send(1, "x", "", 0); n != -wasi.EPIPE {
+			n := h.send(1, "x", "", 0)
+			if n == -wasi.ECONNRESET && runtime.GOOS == "linux" {
+				// Once, as the reader left data unread.
+				n = h.send(1, "x", "", 0)
+			}
+			if n != -wasi.EPIPE {
 				t.Errorf("send with no reader = %d, want -EPIPE", n)
 			}
 		})

@@ -141,7 +141,7 @@ func (e *Engine) run(ctx context.Context, argv0 string, opts Options) (code int,
 	defer func() { err = errors.Join(err, files.Close()) }()
 	// The instances and their child processes may write at the same time.
 	opts.Stdout, opts.Stderr = hostproc.ProcessOutputs(opts.Stdout, opts.Stderr)
-	family := &engineFamily{engine: e, opts: opts, live: map[*base.WasiStubs]*engineInstance{}}
+	family := &engineFamily{engine: e, opts: opts, ctx: ctx, live: map[*base.WasiStubs]*engineInstance{}}
 	create := &hostsys.SystemCreate{}
 	created := hostfs.WithModes(files, hostsys.SystemUmask, create.Mode)
 	config := e.wasiConfig(argv0, opts, created)

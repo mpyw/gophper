@@ -18,15 +18,22 @@ func ExportSystem(b wasi.Exports, from func(context.Context) *System) {
 	b["user_ids"] = userIDs
 	b["user_get"] = userGet
 	b["host_name"] = userHostName
+	b["host_uname"] = systemUname
+	b["host_usage"] = systemUsage
 	b["load_average"] = loadAverage
 	x := systemLockExports{from: from}
 	b["file_lock"] = x.lock
 	b["file_unlock"] = x.unlock
 	p := systemPathExports{from: from}
 	b["path_stat"] = p.stat
+	b["stdio_stat"] = p.stdioStat
+	b["stdio_seek"] = p.stdioSeek
 	b["path_access"] = p.access
 	b["path_chmod"] = p.chmod
 	b["path_chown"] = p.chown
+	b["path_mkfifo"] = p.mkfifo
+	b["path_times"] = p.times
+	b["path_space"] = p.space
 	b["create_mode"] = func(ctx context.Context, mode int32) { from(ctx).setMode(mode) }
 	b["umask"] = func(context.Context) int32 { return int32(systemModeBits(SystemUmask)) }
 }
@@ -59,7 +66,9 @@ type System struct {
 	run        wasi.Run
 	hostPath   SystemHostPath
 	descriptor SystemDescriptor
-	create     *SystemCreate
+	// stdio has the standard streams. One may be an *os.File.
+	stdio  [3]any
+	create *SystemCreate
 	// creating means that it is this instance's turn. Only the guest's
 	// goroutine uses it.
 	creating bool
@@ -84,14 +93,14 @@ func (s *System) setMode(mode int32) {
 }
 
 // NewSystem returns the state for one PHP instance.
-func NewSystem(run wasi.Run, hostPath SystemHostPath, descriptor SystemDescriptor, create *SystemCreate) *System {
-	return &System{run: run, hostPath: hostPath, descriptor: descriptor, create: create, locks: map[int32]*os.File{}}
+func NewSystem(run wasi.Run, hostPath SystemHostPath, descriptor SystemDescriptor, stdio [3]any, create *SystemCreate) *System {
+	return &System{run: run, hostPath: hostPath, descriptor: descriptor, stdio: stdio, create: create, locks: map[int32]*os.File{}}
 }
 
 // Fork returns the state for a copy of the instance. Locks belong to open
 // files, which the copy shares.
 func (s *System) Fork(run wasi.Run, descriptor SystemDescriptor) *System {
-	return NewSystem(run, s.hostPath, descriptor, s.create)
+	return NewSystem(run, s.hostPath, descriptor, s.stdio, s.create)
 }
 
 // Close releases every lock the script still holds.

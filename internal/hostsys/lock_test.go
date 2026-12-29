@@ -21,7 +21,7 @@ import (
 func newSystemLocks(run guestRun) (*System, systemLockExports) {
 	s := NewSystem(run, func(path string) (string, bool, bool) {
 		return path, true, path != "/unmapped"
-	}, noSystemDescriptor, &SystemCreate{})
+	}, noSystemDescriptor, [3]any{}, &SystemCreate{})
 	return s, systemLockExports{from: func(context.Context) *System { return s }}
 }
 

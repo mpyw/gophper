@@ -12,7 +12,7 @@ import (
 )
 
 func TestSemGet(t *testing.T) {
-	ns := NewNamespace(NamespaceMemory)
+	ns := newIPCNamespace(ipcNamespaceMemory)
 	g := newGuest(t, ns)
 	id := g.semGet(1, 3, ipcCreate|0o600)
 	for _, tt := range []struct {
@@ -40,7 +40,7 @@ func TestSemGet(t *testing.T) {
 }
 
 func TestSemOp(t *testing.T) {
-	ns := NewNamespace(NamespaceMemory)
+	ns := newIPCNamespace(ipcNamespaceMemory)
 	g, other := newGuest(t, ns), newGuest(t, ns)
 	other.who = permissionUser{uid: 7, gid: 7}
 	id := g.semGet(1, 2, ipcCreate|0o604)
@@ -75,7 +75,7 @@ func TestSemOp(t *testing.T) {
 
 func TestSemOrder(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ns := NewNamespace(NamespaceMemory)
+		ns := newIPCNamespace(ipcNamespaceMemory)
 		a, b, c, z := newGuest(t, ns), newGuest(t, ns), newGuest(t, ns), newGuest(t, ns)
 		id := a.semGet(1, 1, ipcCreate|0o600)
 		two := b.async(func() int32 { return b.op(id, 0, -2, 0) })
@@ -108,7 +108,7 @@ func TestSemOrder(t *testing.T) {
 // TestSemWaitFails ends a blocked call whose next obstacle is an error.
 func TestSemWaitFails(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ns := NewNamespace(NamespaceMemory)
+		ns := newIPCNamespace(ipcNamespaceMemory)
 		a, b := newGuest(t, ns), newGuest(t, ns)
 		id := a.semGet(1, 2, ipcCreate|0o600)
 		done := b.async(func() int32 { return b.op(id, 0, -1, 0, 1, -1, int(ipcNowait)) })
@@ -125,7 +125,7 @@ func TestSemWaitFails(t *testing.T) {
 
 func TestSemUndo(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ns := NewNamespace(NamespaceMemory)
+		ns := newIPCNamespace(ipcNamespaceMemory)
 		a, b, c := newGuest(t, ns), newGuest(t, ns), newGuest(t, ns)
 		undo := int(semUndo)
 		id := a.semGet(1, 1, ipcCreate|0o600)
@@ -167,7 +167,7 @@ func TestSemUndo(t *testing.T) {
 
 func TestSemCtl(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ns := NewNamespace(NamespaceMemory)
+		ns := newIPCNamespace(ipcNamespaceMemory)
 		g, w, other := newGuest(t, ns), newGuest(t, ns), newGuest(t, ns)
 		other.who = permissionUser{uid: 7, gid: 7}
 		id := g.semGet(1, 2, ipcCreate|0o604)
@@ -233,7 +233,7 @@ func TestSemStat(t *testing.T) {
 // TestSemProtocol runs what ext/sysvsem does, in many instances at once, some
 // of which end with the semaphore acquired.
 func TestSemProtocol(t *testing.T) {
-	ns := NewNamespace(NamespaceMemory)
+	ns := newIPCNamespace(ipcNamespaceMemory)
 	undo := int(semUndo)
 	var wg sync.WaitGroup
 	inside := 0

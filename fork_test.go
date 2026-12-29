@@ -55,6 +55,16 @@ func TestFork(t *testing.T) {
 		{"in eval", `$pid = eval('return pcntl_fork();'); if (!$pid) { echo 'e'; exit(8); }` + wait, "e parent 8"},
 		{"what is buffered", `ob_start(); echo 'b'; $pid = pcntl_fork(); if (!$pid) exit(0); pcntl_wait($s);`, "bb"},
 		{"after fibers have ended", `$f = new Fiber(fn () => Fiber::suspend()); $f->start(); $f->resume(); $pid = pcntl_fork(); if (!$pid) { $g = new Fiber(function () { Fiber::suspend(); echo 'fiber'; }); $g->start(); $g->resume(); exit(0); }` + wait, "fiber parent 0"},
+		{"with a fiber suspended", `$f = new Fiber(function ($a) { $big = str_repeat($a, 3); $b = Fiber::suspend(1); $c = Fiber::suspend($big . $b); return $c . $big; }); $f->start('x'); $pid = pcntl_fork();
+			if (!$pid) { echo $f->resume('y'); $f->resume('z'); echo $f->getReturn(); exit(3); }` + wait + ` echo $f->resume('q'), $f->isTerminated() ? 't' : 's';`, "xxxyzxxx parent 3xxxqs"},
+		{"with a fiber deep in calls", `function g($n) { try { return $n ? g($n - 1) + 1 : Fiber::suspend('s'); } finally { if ($n == 1) echo 'f'; } } $f = new Fiber(fn () => call_user_func('g', 50)); echo $f->start(); $pid = pcntl_fork(); if ($pid) pcntl_wait($s); $f->resume(7); echo $f->getReturn(); if (!$pid) exit(1); echo pcntl_wexitstatus($s);`, "sf57f571"},
+		{"with an exception into a fiber", `$f = new Fiber(function () { try { Fiber::suspend(); } catch (Exception $e) { echo $e->getMessage(); } throw new LogicException('out'); }); $f->start(); $pid = pcntl_fork(); if (!$pid) { try { $f->throw(new Exception('in ')); } catch (LogicException $e) { echo $e->getMessage(); } exit(2); }` + wait, "in out parent 2"},
+		{"with fibers left suspended", `$fs = []; foreach ([1, 2] as $i) { $fs[] = $f = new Fiber(function () use ($i) { try { Fiber::suspend(); } finally { echo "f$i"; } }); $f->start(); } $pid = pcntl_fork(); if (!$pid) { echo 'c'; exit(5); }` + wait, "cf1f2 parent 5f1f2"},
+		{"with many fibers, and more after", `$fs = []; for ($i = 0; $i < 200; $i++) { $fs[$i] = new Fiber(function () use ($i) { $s = 0; while (true) $s += Fiber::suspend($s) * $i; }); $fs[$i]->start(); } $pid = pcntl_fork(); $n = 0; for ($r = 0; $r < 3; $r++) foreach ($fs as $f) $n += $f->resume(1); $g = new Fiber(fn () => Fiber::suspend()); $g->start(); $g->resume(); echo $n; if (!$pid) exit(1); pcntl_wait($s);`, "119400119400"},
+		{"a fork of a fork with a fiber", `$f = new Fiber(function () { for ($i = 0;; $i++) Fiber::suspend($i); }); $f->start(); if (!pcntl_fork()) { echo $f->resume(); if (!pcntl_fork()) { echo $f->resume(); exit; } pcntl_wait($s); echo $f->resume(); exit; } pcntl_wait($s); echo $f->resume();`, "1221"},
+		{"a fiber that exits", `$f = new Fiber(function () { Fiber::suspend(); echo 'e'; exit(4); }); $f->start(); $pid = pcntl_fork(); if (!$pid) { $f->resume(); echo 'never'; }` + wait, "e parent 4"},
+		{"a fatal error in a fiber", `$f = new Fiber(function () { Fiber::suspend(); ini_set('memory_limit', '8M'); @str_repeat('x', 1 << 27); }); $f->start(); $pid = pcntl_fork(); if (!$pid) { ini_set('display_errors', '0'); $f->resume(); echo 'never'; }` + wait, " parent 255"},
+		{"collecting a cycle with a fiber", `$pid = (function () { $o = new stdClass; $o->f = new Fiber(function () use ($o) { try { Fiber::suspend(); } finally { echo 'gc'; } }); $o->f->start(); return pcntl_fork(); })(); if (!$pid) { gc_collect_cycles(); echo 'c'; exit(1); } pcntl_wait($s); gc_collect_cycles(); echo 'p';`, "gccgcp"},
 		{"deep recursion in the child", `$pid = pcntl_fork(); if (!$pid) { $f = function ($n) use (&$f) { return $n ? array_map($f, [$n - 1])[0] + 1 : 0; }; echo $f(200); exit; }` + wait, "200 parent 0"},
 	} {
 		if got, code, err := runFork(context.Background(), t, tt.code); got != tt.want || code != 0 || err != nil {
@@ -68,7 +78,9 @@ func TestForkCannot(t *testing.T) {
 	for _, tt := range []struct{ code, want string }{
 		{`array_map(fn ($x) => print(json_encode(pcntl_fork())), [1]);`, "Cannot fork inside a callback of array_map()"},
 		{`(new Fiber(fn () => print(json_encode(pcntl_fork()))))->start();`, "Cannot fork inside a fiber"},
-		{`$f = new Fiber(fn () => Fiber::suspend()); $f->start(); echo json_encode(pcntl_fork());`, "Cannot fork while a fiber is suspended"},
+		{`$f = new Fiber(fn () => array_map(fn ($x) => Fiber::suspend(), [1])); $f->start(); echo json_encode(pcntl_fork());`, "Cannot fork while a fiber is suspended inside a callback of array_map()"},
+		{`$f = new Fiber(function () { foreach ((function () { yield Fiber::suspend(); })() as $v); }); $f->start(); echo json_encode(pcntl_fork());`, "Cannot fork while a fiber is suspended inside a generator"},
+		{`$f = new Fiber('Fiber::suspend'); $f->start(); echo json_encode(pcntl_fork());`, "Cannot fork while a fiber is suspended inside a built-in function"},
 		{`foreach ((function () { yield pcntl_fork(); })() as $v) echo json_encode($v);`, "Cannot fork inside a generator"},
 		{`class A { function __toString() { return json_encode(pcntl_fork()); } } echo strlen(new A) . '-1';`, "Cannot fork inside a"},
 		{`register_shutdown_function(function () { echo json_encode(pcntl_fork()); });`, "Cannot fork inside a function that PHP calls at the end"},
@@ -76,6 +88,12 @@ func TestForkCannot(t *testing.T) {
 		got, code, err := runFork(context.Background(), t, tt.code)
 		if !strings.Contains(got, tt.want) || !strings.Contains(got, "-1") || code != 0 || err != nil {
 			t.Errorf("%s: %q (exit %d, %v), want %q", tt.code, got, code, err, tt.want)
+		}
+	}
+	for _, on := range []string{"pcov.enabled=1", "xdebug.mode=develop", "xdebug.mode=debug", "xdebug.mode=coverage"} {
+		got, _, err := runFork(context.Background(), t, `echo json_encode(pcntl_fork());`, func(o *gophper.Options) { o.Args = append([]string{"-d", on}, o.Args...) })
+		if !strings.Contains(got, "such as pcov or Xdebug") || !strings.Contains(got, "-1") || err != nil {
+			t.Errorf("%s: %q, %v", on, got, err)
 		}
 	}
 	got, _, err := runFork(context.Background(), t, `echo json_encode(@pcntl_fork()), pcntl_strerror(pcntl_get_last_error());`, func(o *gophper.Options) { o.Processes = false })
@@ -87,6 +105,7 @@ func TestForkCannot(t *testing.T) {
 func TestForkIDs(t *testing.T) {
 	for _, tt := range []struct{ name, code, want string }{
 		{"pids", `$me = getmypid(); $pid = pcntl_fork(); if (!$pid) { echo getmypid() !== $me ? 'own' : 'same', posix_getppid() === $me ? ' parent ' : ' other '; echo getmypid(); exit; } pcntl_wait($s); echo ' ', $pid;`, `^own parent (\d+) (\d+)$`},
+		{"an orphan that works on", `$pid = pcntl_fork(); if (!$pid) { if (!pcntl_fork()) { for ($i = 0; $i < 20; $i++) usleep(10000); echo 'done'; } exit; } pcntl_wait($s);`, `^done$`},
 		{"an orphan", `$p = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0); $pid = pcntl_fork(); if (!$pid) { if (!pcntl_fork()) { fread($p[0], 1); while (posix_getppid() !== 1) usleep(1000); echo 'orphan'; } exit; } pcntl_wait($s); fwrite($p[1], 'x');`, `^orphan$`},
 		{"groups", `$pid = pcntl_fork(); if (!$pid) { echo posix_getpgrp() === posix_getppid() ? 'g' : '-', posix_setsid() === getmypid() ? 's' : '-', posix_getpgrp() === getmypid() ? 'n' : '-', posix_getsid(0) === getmypid() ? 'i' : '-', posix_setsid() === -1 ? 'e' : '-'; exit; } pcntl_wait($s);`, `^gsnie$`},
 		{"setpgid of a child", `$pid = pcntl_fork(); if (!$pid) { sleep(5); exit; } echo json_encode([posix_setpgid($pid, $pid), posix_getpgid($pid) === $pid, posix_kill(-$pid, SIGTERM), pcntl_wait($s) === $pid, pcntl_wtermsig($s)]);`, `^\[true,true,true,true,15\]$`},
@@ -105,6 +124,14 @@ func TestForkWait(t *testing.T) {
 		{"one of two", `$a = pcntl_fork(); if (!$a) { usleep(100000); exit(1); } $b = pcntl_fork(); if (!$b) exit(2); pcntl_waitpid($a, $s); echo pcntl_wexitstatus($s); pcntl_wait($s); echo pcntl_wexitstatus($s);`, "12"},
 		{"a fork and a program", `$pid = pcntl_fork(); if (!$pid) exit(1); $n = 0; while (($r = pcntl_wait($s)) > 0) $n++; echo $n;`, "1"},
 		{"SIGCHLD", `pcntl_async_signals(true); pcntl_signal(SIGCHLD, function () { while (($p = pcntl_waitpid(-1, $s, WNOHANG)) > 0) $GLOBALS['got'][] = pcntl_wexitstatus($s); }); $got = []; foreach ([1, 2, 3] as $i) if (!pcntl_fork()) exit($i); while (count($got) < 3) usleep(1000); sort($got); echo implode($got);`, "123"},
+		// pcntl_signal() has a wait go on after the handler, unless told not to.
+		{"a signal in between", `$me = getmypid(); foreach ([true, false] as $restart) { pcntl_signal(SIGUSR1, function () { echo 'h'; }, $restart); $pid = pcntl_fork(); if (!$pid) { usleep(100000); posix_kill($me, SIGUSR1); usleep(300000); exit(4); } echo pcntl_waitpid($pid, $s) === $pid ? 'all' : pcntl_strerror(pcntl_get_last_error()); pcntl_signal_dispatch(); if (!$restart) echo pcntl_waitpid($pid, $s) === $pid ? ' rest' : ' none'; echo pcntl_wexitstatus($s), ' '; }`, "allh4 Interrupted system callh rest4 "},
+		{"a signal while accepting", `$me = getmypid(); foreach ([true, false] as $restart) { pcntl_signal(SIGUSR1, function () { echo 'h'; }, $restart); $l = socket_create_listen(0); socket_getsockname($l, $a, $port); $pid = pcntl_fork(); if (!$pid) { usleep(100000); posix_kill($me, SIGUSR1); usleep(300000); $c = socket_create(AF_INET, SOCK_STREAM, 0); @socket_connect($c, '127.0.0.1', $port); exit; } echo @socket_accept($l) ? 'got' : socket_strerror(socket_last_error()); pcntl_signal_dispatch(); pcntl_waitpid($pid, $s); echo ' '; }`, "goth Interrupted system callh "},
+		{"a large memory, mostly free again", `ini_set("memory_limit", "1G"); $a = str_repeat("a", 200 << 20); $b = random_bytes(5 << 20); $a = null; $h = md5($b);
+			$pid = pcntl_fork(); if (!$pid) { $c = str_repeat("c", 100 << 20); exit(md5($b) === $h && $c === str_repeat("c", 100 << 20) ? 7 : 8); }
+			$b[0] = "x"; $d = str_repeat("d", 50 << 20); pcntl_wait($s); echo pcntl_wexitstatus($s), md5($d) === md5(str_repeat("d", 50 << 20)) ? "ok" : "bad";`, "7ok"},
+		{"SIG_IGN is 1", `pcntl_signal(SIGUSR1, SIG_IGN); echo SIG_IGN, SIG_DFL, SIG_ERR, json_encode(pcntl_signal_get_handler(SIGUSR1)), json_encode(pcntl_signal(SIGUSR1, 1));`, "10-11true"},
+		{"ended while it waits for a signal", `$pid = pcntl_fork(); if (!$pid) { pcntl_sigtimedwait([SIGINT], $i, 20); echo "went on"; exit; } usleep(200000); posix_kill($pid, SIGTERM); pcntl_wait($s); echo pcntl_wtermsig($s);`, "15"},
 		{"SIGCHLD ignored", `pcntl_signal(SIGCHLD, SIG_IGN); $pid = pcntl_fork(); if (!$pid) { usleep(50000); exit; } echo pcntl_waitpid($pid, $s);`, "-1"},
 	} {
 		if got, code, err := runFork(context.Background(), t, tt.code); got != tt.want || code != 0 || err != nil {
@@ -118,6 +145,7 @@ func TestForkSignals(t *testing.T) {
 	for _, tt := range []struct{ name, code, want string }{
 		{"the default action", ready + `if (!$pid) { fwrite($p[1], 'x'); while (true) usleep(1000); } fread($p[0], 1); posix_kill($pid, SIGTERM); pcntl_wait($s); echo pcntl_wifsignaled($s) ? pcntl_wtermsig($s) : 'no';`, "15"},
 		{"SIGKILL", ready + `if (!$pid) { pcntl_signal(SIGTERM, SIG_IGN); fwrite($p[1], 'x'); while (true) usleep(1000); } fread($p[0], 1); posix_kill($pid, SIGTERM); posix_kill($pid, SIGKILL); pcntl_wait($s); echo pcntl_wtermsig($s);`, "9"},
+		{"the default action while accepting", `$l = stream_socket_server("tcp://127.0.0.1:0"); $pid = pcntl_fork(); if (!$pid) { stream_socket_accept($l, 20); echo "went on"; exit; } usleep(200000); posix_kill($pid, SIGTERM); pcntl_wait($s); echo pcntl_wtermsig($s);`, "15"},
 		{"a handler", ready + `if (!$pid) { pcntl_async_signals(true); pcntl_signal(SIGUSR1, function () { echo 'usr1'; exit(5); }); fwrite($p[1], 'x'); while (true) usleep(1000); } fread($p[0], 1); posix_kill($pid, SIGUSR1); pcntl_wait($s); echo pcntl_wexitstatus($s);`, "usr15"},
 		{"a handler from before the fork", `pcntl_async_signals(true); pcntl_signal(SIGUSR1, function () { echo 'h'; exit(5); }); ` + ready + `if (!$pid) { fwrite($p[1], 'x'); while (true) usleep(1000); } fread($p[0], 1); posix_kill($pid, SIGUSR1); pcntl_wait($s); echo pcntl_wexitstatus($s);`, "h5"},
 		{"to the parent", `pcntl_async_signals(true); $got = false; pcntl_signal(SIGUSR2, function () { $GLOBALS['got'] = true; }); if (!pcntl_fork()) { posix_kill(posix_getppid(), SIGUSR2); exit; } while (!$got) usleep(1000); echo 'got';`, "got"},
@@ -222,5 +250,22 @@ func TestForkSignalsOption(t *testing.T) {
 		func(o *gophper.Options) { o.Signals = ch })
 	if got != "parent child" || code != 0 || err != nil {
 		t.Errorf("%q (exit %d, %v)", got, code, err)
+	}
+}
+
+// A named pipe between a script and its fork, and one with a program.
+func TestForkFIFO(t *testing.T) {
+	got, code, err := runFork(context.Background(), t, `
+		$f = tempnam(sys_get_temp_dir(), "fifo"); unlink($f);
+		echo json_encode(posix_mkfifo($f, 0600)), filetype($f), " ", decoct(fileperms($f)), json_encode(is_file($f)), json_encode(posix_mkfifo($f, 0600)), " ";
+		if (!pcntl_fork()) { $h = fopen($f, "w"); fwrite($h, "one\n"); usleep(50000); fwrite($h, "two"); exit; }
+		$h = fopen($f, "r"); echo trim(fgets($h)), fgets($h), json_encode(fgets($h)), json_encode(feof($h)); fclose($h); pcntl_wait($s);
+		$p = proc_open(["sh", "-c", 'echo from sh > "$0"', $f], [], $x); echo " ", trim(file_get_contents($f)); proc_close($p); unlink($f);`,
+		func(o *gophper.Options) {
+			o.FS, o.HostPath, o.Env = gophper.HostFS(), gophper.HostPaths, []string{"TMPDIR=" + t.TempDir()}
+		})
+	const want = `truefifo 10600falsefalse onetwofalsetrue from sh`
+	if got != want || code != 0 || err != nil {
+		t.Errorf("%q (exit %d, %v), want %q", got, code, err, want)
 	}
 }

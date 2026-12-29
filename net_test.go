@@ -421,12 +421,19 @@ func TestSocketUDPServerInPHP(t *testing.T) {
 		stream_socket_recvfrom($server, 100, 0, $again);
 		echo $again === $from ? "same port" : "port $again", "\n";
 
-		// Bind to an address in use.
-		var_dump(@stream_socket_server("udp://$addr", $errno, $errstr, STREAM_SERVER_BIND), $errstr);
+		// Bind to an address in use. Linux shares it among sockets with
+		// SO_REUSEADDR, which PHP sets.
+		$second = @stream_socket_server("udp://$addr", $errno, $errstr, STREAM_SERVER_BIND);
+		echo $second ? "shared" : $errstr, "\n";
+		$second = null;
 		// A write with nowhere to go.
 		var_dump(@fwrite($server, "lost"));
 		echo error_get_last()["message"], "\n";
 	`)
+	inUse := "Address in use"
+	if runtime.GOOS == "linux" {
+		inUse = "shared"
+	}
 	want := strings.Join([]string{
 		`string(5) "hello"`,
 		`string(5) "hello"`,
@@ -435,8 +442,7 @@ func TestSocketUDPServerInPHP(t *testing.T) {
 		`string(5) "reply"`,
 		"int(5)",
 		"same port",
-		"bool(false)",
-		`string(14) "Address in use"`,
+		inUse,
 		"bool(false)",
 		"fwrite(): Send of 4 bytes failed with errno=17 Destination address required",
 		"",
@@ -613,5 +619,46 @@ func TestNetworkOff(t *testing.T) {
 	_ = pc.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
 	if n, _, err := pc.ReadFrom(make([]byte, 16)); err == nil {
 		t.Errorf("a datagram of %d bytes reached the host", n)
+	}
+}
+
+// TestProtocols has the names of /etc/protocols, without the file.
+func TestProtocols(t *testing.T) {
+	out, code := runExtension(t, newTestEngine(t), "-r", `
+		foreach (["ip", "ICMP", "tcp", "UDP", "ipv6-icmp", "icmpv6", "nope"] as $name) echo json_encode(getprotobyname($name)), " ";
+		foreach ([0, 1, 2, 3, 6, 17, 41, 58, 132, 255] as $number) echo json_encode(getprotobynumber($number)), " ";`)
+	const want = `0 1 6 17 58 58 false "ip" "icmp" "igmp" "ggp" "tcp" "udp" "ipv6" "ipv6-icmp" "sctp" false `
+	if code != 0 || out != want {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+}
+
+// macOS does not hand the idle time of a listening socket on.
+func TestNetAcceptedKeepalive(t *testing.T) {
+	out, code := runExtension(t, newTestEngine(t), "-r", `
+		$l = stream_socket_server("tcp://127.0.0.1:0", $e, $m, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, stream_context_create(["socket" => ["so_keepalive" => true, "tcp_keepidle" => 60]]));
+		$c = stream_socket_client("tcp://" . stream_socket_get_name($l, false));
+		$s = socket_import_stream(stream_socket_accept($l));
+		echo socket_get_option($s, SOL_SOCKET, SO_KEEPALIVE) ? "on " : "off ", socket_get_option($s, SOL_TCP, TCP_KEEPIDLE);`)
+	if code != 0 || out != "on 60" {
+		t.Errorf("exit %d: %s", code, out)
+	}
+}
+
+// An accepted socket blocks, even if the listening one does not. On macOS and
+// the BSDs it would not, and PHP has to know.
+func TestNetAcceptedBlocking(t *testing.T) {
+	out, code := runExtension(t, newTestEngine(t), "-r", `
+		$l = stream_socket_server("tcp://127.0.0.1:0");
+		stream_set_blocking($l, false);
+		$c = stream_socket_client("tcp://" . stream_socket_get_name($l, false));
+		$s = stream_socket_accept($l);
+		echo json_encode(stream_get_meta_data($s)["blocked"]);
+		stream_set_blocking($s, false);
+		fwrite($c, "12345");
+		$r = [$s]; $w = $e = null; stream_select($r, $w, $e, 5);
+		echo " ", fread($s, 4), " ", fread($s, 4), " ", json_encode(fread($s, 4));`)
+	if code != 0 || out != `true 1234 5 ""` {
+		t.Errorf("exit %d: %s", code, out)
 	}
 }

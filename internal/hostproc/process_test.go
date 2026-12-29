@@ -42,10 +42,11 @@ type processSpawnFD struct {
 
 // processSpawnCall lays out the arguments of proc_spawn in memory.
 type processSpawnCall struct {
-	path string
-	argv []string
-	cwd  string
-	fds  []processSpawnFD
+	path    string
+	argv    []string
+	cwd     string
+	fds     []processSpawnFD
+	ignored int64
 }
 
 // spawnProcess calls proc_spawn as the guest would, and returns its errno
@@ -79,10 +80,13 @@ func spawnProcess(t *testing.T, p *Processes, m wasi.Module, c processSpawnCall)
 	}
 	pidPtr := next
 	x := processExports{from: func(context.Context) *Processes { return p }}
-	errno := x.spawn(context.Background(), m, pathPtr, pathLen, 0, argvPtr, argvLen, envPtr, envLen, cwdPtr, cwdLen, fdsPtr, int32(len(c.fds)), pidPtr)
+	errno := x.spawn(context.Background(), m, pathPtr, pathLen, 0, argvPtr, argvLen, envPtr, envLen, cwdPtr, cwdLen, fdsPtr, int32(len(c.fds)), c.ignored, pidPtr)
 	pid, _ := mem.ReadUint32Le(pidPtr)
 	return errno, int32(pid)
 }
+
+// processTestNoPID is above the PIDs of every OS, and of forked instances.
+const processTestNoPID = 1 << 30
 
 // newProcessTable returns Processes that map every path to itself, and
 // treat paths under readOnly as read-only. It has no sockets: tests may
@@ -159,8 +163,8 @@ func TestProcessWaitAndKill(t *testing.T) {
 	if got := x.wait(ctx, m, -1, 1, statusPtr, usagePtr); got != -wasi.ECHILD {
 		t.Errorf("wait without children: %d, want -ECHILD", got)
 	}
-	if got := x.kill(ctx, 99999, 15); got != wasi.ESRCH {
-		t.Errorf("kill of a stranger: %d, want ESRCH", got)
+	if got := x.kill(ctx, processTestNoPID, 15); got != wasi.ESRCH {
+		t.Errorf("kill of a process that is not there: %d, want ESRCH", got)
 	}
 
 	errno, pid := spawnProcess(t, p, m, processSpawnCall{path: "/bin/sh", argv: []string{"sh", "-c", "exec sleep 10"}, cwd: t.TempDir()})

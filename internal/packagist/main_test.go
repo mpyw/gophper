@@ -8,14 +8,16 @@ import (
 func TestReportsDiffer(t *testing.T) {
 	native, err := parseReport([]byte(`<testsuites><testsuite><testsuite>
 		<testcase class="A" name="same"/><testcase class="A" name="broken"/><testcase class="A" name="odd with data set #1"/>
-		<testcase class="A" name="both"><failure>x</failure></testcase></testsuite></testsuite></testsuites>`))
+		<testcase class="A" name="both"><failure>x</failure></testcase><testcase class="A" name="more"><skipped/></testcase>
+		<testcase class="A" name="sets"><skipped/></testcase><testcase class="A" name="gone"><skipped/></testcase></testsuite></testsuite></testsuites>`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	ours, err := parseReport([]byte(`<testsuites><testsuite>
 		<testcase class="A" name="same"/><testcase class="A" name="broken"><error>why
 		so</error></testcase><testcase class="A" name="odd with data set #1"><skipped/></testcase>
-		<testcase class="A" name="both"><error>y</error></testcase></testsuite></testsuites>`))
+		<testcase class="A" name="both"><error>y</error></testcase><testcase class="A" name="more"/>
+		<testcase class="A" name="sets with data set #0"/><testcase class="B" name="new"><skipped/></testcase><testcase class="B" name="bad"><error/></testcase></testsuite></testsuites>`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +26,9 @@ func TestReportsDiffer(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := diff("s", native, ours, known)
-	if got.tests != 4 || got.same != 2 || got.known != 1 || len(got.fresh) != 1 || !strings.Contains(got.fresh[0], "A::broken: failed, native passed: why so") {
+	fresh := strings.Join(got.fresh, "\n")
+	const want = "  A::broken: failed, native passed: why so\n  A::gone: absent, native skipped: \n  B::bad: failed, native absent: "
+	if got.tests != 10 || got.same != 2 || got.more != 4 || got.known != 1 || fresh != want {
 		t.Errorf("%+v", got)
 	}
 }

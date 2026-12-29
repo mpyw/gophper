@@ -22,7 +22,7 @@ func (r systemTestRun) Interruption() <-chan struct{} { return r.intr }
 func TestSystemCreateTurns(t *testing.T) {
 	create := &SystemCreate{}
 	run := systemTestRun{ctx: context.Background()}
-	a := NewSystem(run, nil, nil, create)
+	a := NewSystem(run, nil, nil, [3]any{}, create)
 	b := a.Fork(run, nil)
 	if _, ok := create.Mode(); ok {
 		t.Error("permissions before any")
@@ -81,7 +81,7 @@ func TestSystemForkLock(t *testing.T) {
 	}
 	run := systemTestRun{ctx: context.Background(), intr: make(chan struct{})}
 	hostPath := func(p string) (string, bool, bool) { return p, true, true }
-	parent := NewSystem(run, hostPath, descriptor, &SystemCreate{})
+	parent := NewSystem(run, hostPath, descriptor, [3]any{}, &SystemCreate{})
 	child := parent.Fork(run, descriptor)
 	m := make(wasi.Memory, 4096)
 	copy(m[100:], path)
@@ -113,3 +113,7 @@ func TestSystemForkLock(t *testing.T) {
 		t.Errorf("after the child: errno %d, want EAGAIN", got)
 	}
 }
+
+// noSystemDescriptor is the SystemDescriptor of a guest whose files are
+// none of the host's.
+func noSystemDescriptor(int32) (uintptr, bool) { return 0, false }

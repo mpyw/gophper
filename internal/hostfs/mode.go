@@ -1,4 +1,4 @@
-//declscope:namespace mode
+//declscope:namespace hostfs
 
 package hostfs
 
@@ -56,7 +56,7 @@ func (m modeFS) Mkdir(name string, perm os.FileMode) error {
 	}
 	// mkdir(2) takes no sticky bit on some systems.
 	if mode&m.umask != 0 || mode&^os.ModePerm != 0 {
-		return m.FS.Chmod(name, mode)
+		return m.Chmod(name, mode)
 	}
 	return nil
 }

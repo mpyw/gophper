@@ -6,7 +6,9 @@ package main_test
 
 import (
 	"bufio"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -68,5 +70,57 @@ func TestCLIDiesOfSignal(t *testing.T) {
 				t.Errorf("stderr: %s", stderr.String())
 			}
 		})
+	}
+}
+
+// TestCLISignalFromChild has a child, itself PHP, signal its parent while that
+// waits for output. The handler runs at once.
+func TestCLISignalFromChild(t *testing.T) {
+	stdout, stderr, code := cliRun(t, t.TempDir(), "", "php", "-r", `
+		pcntl_async_signals(true);
+		pcntl_signal(SIGUSR1, function () { throw new Exception("in time"); });
+		$p = proc_open([PHP_BINARY, "-r", "usleep(50000); posix_kill(" . getmypid() . ", SIGUSR1); sleep(20);"], [1 => ["pipe", "w"]], $pipes);
+		$start = microtime(true);
+		try {
+			$r = [$pipes[1]]; // fgets() would try again after the signal, as in native PHP.
+			$w = $x = null;
+			@stream_select($r, $w, $x, 20);
+		} catch (Exception $e) {
+			echo microtime(true) - $start < 15 ? $e->getMessage() : "late";
+		}
+		proc_terminate($p, SIGKILL);`)
+	if stdout != "in time" || stderr != "" || code != 0 {
+		t.Errorf("got %q, stderr %q, exit %d", stdout, stderr, code)
+	}
+}
+
+// TestCLISocketStreams runs a PHP whose standard streams are sockets.
+func TestCLISocketStreams(t *testing.T) {
+	stdout, stderr, code := cliRun(t, t.TempDir(), "", "php", "-r", `
+		$p = proc_open([PHP_BINARY, "-r", 'echo strtoupper(fgets(STDIN)); fwrite(STDERR, "error"); echo stream_get_contents(STDIN);'], [["socket"], ["socket"], ["socket"]], $s);
+		fwrite($s[0], "one\ntwo");
+		stream_socket_shutdown($s[0], STREAM_SHUT_WR);
+		echo stream_get_contents($s[1]), "|", stream_get_contents($s[2]), "|", proc_close($p);`)
+	if stdout != "ONE\ntwo|error|0" || stderr != "" || code != 0 {
+		t.Errorf("got %q, stderr %q, exit %d", stdout, stderr, code)
+	}
+}
+
+// TestCLIPhysicalDirectory has getcwd() leave out symbolic links, which the
+// shell keeps in $PWD.
+func TestCLIPhysicalDirectory(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	cmd := cliCommand(t, link, "php", "-r", "echo getcwd();")
+	cmd.Env = append(cmd.Env, "PWD="+link)
+	out, err := cmd.Output()
+	if err != nil || string(out) != dir {
+		t.Errorf("%s (%v), want %s", out, err, dir)
 	}
 }

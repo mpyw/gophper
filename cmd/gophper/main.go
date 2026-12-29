@@ -501,6 +501,13 @@ func phpAction(ctx context.Context, cmd *cli.Command) (err error) {
 	if err != nil {
 		return err
 	}
+	// Getwd prefers $PWD, which may go through a symbolic link. PHP's
+	// getcwd() is the kernel's. Windows has no such difference.
+	if runtime.GOOS != "windows" {
+		if wd, err = filepath.EvalSymlinks(wd); err != nil {
+			return err
+		}
+	}
 	engine, err := newEngine(ctx, cmd)
 	if err != nil {
 		return err

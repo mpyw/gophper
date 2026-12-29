@@ -16,10 +16,12 @@ const (
 	namespaceQueue   int32 = 3
 )
 
-// NamespaceMemory is how much the segments and the messages of a Namespace
+// ipcNamespaceMemory is how much the segments and the messages of a Namespace
 // may hold, in bytes. Linux has no limit by default, but here a script could
 // use up the memory of the whole Go process.
-const NamespaceMemory = 4 << 30
+//
+//declscope:shared // ipc.go makes the one that instances share
+const ipcNamespaceMemory = 4 << 30
 
 // Namespace holds the objects that the instances using it share.
 type Namespace struct {
@@ -44,11 +46,13 @@ type Namespace struct {
 }
 
 // SharedNamespace is the one of this process, for every engine.
-var SharedNamespace = NewNamespace(NamespaceMemory)
+var SharedNamespace = newIPCNamespace(ipcNamespaceMemory)
 
-// NewNamespace returns an empty namespace. memory is the most that its
+// newIPCNamespace returns an empty namespace. memory is the most that its
 // segments and messages may hold, in bytes.
-func NewNamespace(memory int64) *Namespace {
+//
+//declscope:shared // ipc.go makes the one that instances share
+func newIPCNamespace(memory int64) *Namespace {
 	return &Namespace{
 		memory:   memory,
 		segments: newNamespaceTable[*shmSegment](shmSegments),

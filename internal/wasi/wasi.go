@@ -32,7 +32,9 @@ const (
 	ENETUNREACH     int32 = 40
 	ENOENT          int32 = 44
 	ENOEXEC         int32 = 45
+	EEXIST          int32 = 20
 	ENOSYS          int32 = 52
+	ENOTDIR         int32 = 54
 	ENOTCONN        int32 = 53
 	ENOTSUP         int32 = 58
 	ENOMEM          int32 = 48
@@ -40,6 +42,7 @@ const (
 	EPIPE           int32 = 64
 	EPROTONOSUPPORT int32 = 66
 	EROFS           int32 = 69
+	ESPIPE          int32 = 70
 	ESRCH           int32 = 71
 	ETIMEDOUT       int32 = 73
 )

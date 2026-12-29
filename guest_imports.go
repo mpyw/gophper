@@ -38,7 +38,7 @@ type guestCalls struct {
 	dnsReverse     func(context.Context, wasi.Module, uint32, uint32, uint32, uint32) int32
 	pipeOpen       func(context.Context, int32, int32) int32
 	ptyOpen        func(context.Context, int32, int32) int32
-	procSpawn      func(context.Context, wasi.Module, uint32, uint32, int32, uint32, uint32, uint32, uint32, uint32, uint32, uint32, int32, uint32) int32
+	procSpawn      func(context.Context, wasi.Module, uint32, uint32, int32, uint32, uint32, uint32, uint32, uint32, uint32, uint32, int32, int64, uint32) int32
 	procWait       func(context.Context, wasi.Module, int32, int32, uint32, uint32) int32
 	procKill       func(context.Context, int32, int32) int32
 	userIds        func(context.Context, wasi.Module, uint32, int32) int32
@@ -51,14 +51,21 @@ type guestCalls struct {
 	fileRangeTest  func(context.Context, wasi.Module, int32, uint32, uint32, int32, int64, int64, uint32) int32
 	fileRangeClose func(context.Context, int32) int32
 	hostName       func(context.Context, wasi.Module, uint32, int32) int32
+	hostUsage      func(context.Context, wasi.Module, int32, uint32) int32
+	hostUname      func(context.Context, wasi.Module, uint32, int32) int32
 	createMode     func(context.Context, int32)
 	umask          func(context.Context) int32
 	processID      func(context.Context, int32, int32, int32) int32
 	loadAverage    func(context.Context, wasi.Module, uint32) int32
 	pathStat       func(context.Context, wasi.Module, uint32, uint32, int32, uint32) int32
+	stdioStat      func(context.Context, wasi.Module, int32, uint32) int32
+	stdioSeek      func(context.Context, wasi.Module, int32, int64, int32, uint32) int32
 	pathAccess     func(context.Context, wasi.Module, uint32, uint32, int32) int32
 	pathChmod      func(context.Context, wasi.Module, uint32, uint32, int32) int32
 	pathChown      func(context.Context, wasi.Module, uint32, uint32, int32, int32, int32) int32
+	pathMkfifo     func(context.Context, wasi.Module, uint32, uint32, int32) int32
+	pathTimes      func(context.Context, wasi.Module, uint32, uint32, int64, int64) int32
+	pathSpace      func(context.Context, wasi.Module, uint32, uint32, uint32) int32
 	dnsQuery       func(context.Context, wasi.Module, uint32, uint32, int32, int32, uint32, uint32) int32
 	sigDie         func(context.Context, int32)
 	sigTake        func(context.Context) int64
@@ -119,7 +126,7 @@ func newGuestCalls(x wasi.Exports) *guestCalls {
 		dnsReverse:     guestCall[func(context.Context, wasi.Module, uint32, uint32, uint32, uint32) int32](x, "dns_reverse"),
 		pipeOpen:       guestCall[func(context.Context, int32, int32) int32](x, "pipe_open"),
 		ptyOpen:        guestCall[func(context.Context, int32, int32) int32](x, "pty_open"),
-		procSpawn:      guestCall[func(context.Context, wasi.Module, uint32, uint32, int32, uint32, uint32, uint32, uint32, uint32, uint32, uint32, int32, uint32) int32](x, "proc_spawn"),
+		procSpawn:      guestCall[func(context.Context, wasi.Module, uint32, uint32, int32, uint32, uint32, uint32, uint32, uint32, uint32, uint32, int32, int64, uint32) int32](x, "proc_spawn"),
 		procWait:       guestCall[func(context.Context, wasi.Module, int32, int32, uint32, uint32) int32](x, "proc_wait"),
 		procKill:       guestCall[func(context.Context, int32, int32) int32](x, "proc_kill"),
 		userIds:        guestCall[func(context.Context, wasi.Module, uint32, int32) int32](x, "user_ids"),
@@ -132,14 +139,21 @@ func newGuestCalls(x wasi.Exports) *guestCalls {
 		fileRangeTest:  guestCall[func(context.Context, wasi.Module, int32, uint32, uint32, int32, int64, int64, uint32) int32](x, "file_range_test"),
 		fileRangeClose: guestCall[func(context.Context, int32) int32](x, "file_range_close"),
 		hostName:       guestCall[func(context.Context, wasi.Module, uint32, int32) int32](x, "host_name"),
+		hostUsage:      guestCall[func(context.Context, wasi.Module, int32, uint32) int32](x, "host_usage"),
+		hostUname:      guestCall[func(context.Context, wasi.Module, uint32, int32) int32](x, "host_uname"),
 		createMode:     guestCall[func(context.Context, int32)](x, "create_mode"),
 		umask:          guestCall[func(context.Context) int32](x, "umask"),
 		processID:      guestCall[func(context.Context, int32, int32, int32) int32](x, "process_id"),
 		loadAverage:    guestCall[func(context.Context, wasi.Module, uint32) int32](x, "load_average"),
 		pathStat:       guestCall[func(context.Context, wasi.Module, uint32, uint32, int32, uint32) int32](x, "path_stat"),
+		stdioStat:      guestCall[func(context.Context, wasi.Module, int32, uint32) int32](x, "stdio_stat"),
+		stdioSeek:      guestCall[func(context.Context, wasi.Module, int32, int64, int32, uint32) int32](x, "stdio_seek"),
 		pathAccess:     guestCall[func(context.Context, wasi.Module, uint32, uint32, int32) int32](x, "path_access"),
 		pathChmod:      guestCall[func(context.Context, wasi.Module, uint32, uint32, int32) int32](x, "path_chmod"),
 		pathChown:      guestCall[func(context.Context, wasi.Module, uint32, uint32, int32, int32, int32) int32](x, "path_chown"),
+		pathMkfifo:     guestCall[func(context.Context, wasi.Module, uint32, uint32, int32) int32](x, "path_mkfifo"),
+		pathTimes:      guestCall[func(context.Context, wasi.Module, uint32, uint32, int64, int64) int32](x, "path_times"),
+		pathSpace:      guestCall[func(context.Context, wasi.Module, uint32, uint32, uint32) int32](x, "path_space"),
 		dnsQuery:       guestCall[func(context.Context, wasi.Module, uint32, uint32, int32, int32, uint32, uint32) int32](x, "dns_query"),
 		sigDie:         guestCall[func(context.Context, int32)](x, "sig_die"),
 		sigTake:        guestCall[func(context.Context) int64](x, "sig_take"),
@@ -272,8 +286,8 @@ func (h *guestImports) Pipe_open(m *base.Module, l0 int32, l1 int32) int32 {
 	return h.pipeOpen(h.ctx, l0, l1)
 }
 
-func (h *guestImports) Proc_spawn(m *base.Module, l0 int32, l1 int32, l2 int32, l3 int32, l4 int32, l5 int32, l6 int32, l7 int32, l8 int32, l9 int32, l10 int32, l11 int32) int32 {
-	return h.procSpawn(h.ctx, guestModule{m}, uint32(l0), uint32(l1), l2, uint32(l3), uint32(l4), uint32(l5), uint32(l6), uint32(l7), uint32(l8), uint32(l9), l10, uint32(l11))
+func (h *guestImports) Proc_spawn(m *base.Module, l0 int32, l1 int32, l2 int32, l3 int32, l4 int32, l5 int32, l6 int32, l7 int32, l8 int32, l9 int32, l10 int32, l11 int64, l12 int32) int32 {
+	return h.procSpawn(h.ctx, guestModule{m}, uint32(l0), uint32(l1), l2, uint32(l3), uint32(l4), uint32(l5), uint32(l6), uint32(l7), uint32(l8), uint32(l9), l10, l11, uint32(l12))
 }
 
 func (h *guestImports) Proc_wait(m *base.Module, l0 int32, l1 int32, l2 int32, l3 int32) int32 {
@@ -324,6 +338,14 @@ func (h *guestImports) File_range_close(m *base.Module, l0 int32) int32 {
 	return h.fileRangeClose(h.ctx, l0)
 }
 
+func (h *guestImports) Host_usage(m *base.Module, l0 int32, l1 int32) int32 {
+	return h.hostUsage(h.ctx, guestModule{m}, l0, uint32(l1))
+}
+
+func (h *guestImports) Host_uname(m *base.Module, l0 int32, l1 int32) int32 {
+	return h.hostUname(h.ctx, guestModule{m}, uint32(l0), l1)
+}
+
 func (h *guestImports) Host_name(m *base.Module, l0 int32, l1 int32) int32 {
 	return h.hostName(h.ctx, guestModule{m}, uint32(l0), l1)
 }
@@ -344,6 +366,14 @@ func (h *guestImports) Load_average(m *base.Module, l0 int32) int32 {
 	return h.loadAverage(h.ctx, guestModule{m}, uint32(l0))
 }
 
+func (h *guestImports) Stdio_stat(m *base.Module, l0 int32, l1 int32) int32 {
+	return h.stdioStat(h.ctx, guestModule{m}, l0, uint32(l1))
+}
+
+func (h *guestImports) Stdio_seek(m *base.Module, l0 int32, l1 int64, l2 int32, l3 int32) int32 {
+	return h.stdioSeek(h.ctx, guestModule{m}, l0, l1, l2, uint32(l3))
+}
+
 func (h *guestImports) Path_stat(m *base.Module, l0 int32, l1 int32, l2 int32, l3 int32) int32 {
 	return h.pathStat(h.ctx, guestModule{m}, uint32(l0), uint32(l1), l2, uint32(l3))
 }
@@ -358,6 +388,18 @@ func (h *guestImports) Path_chmod(m *base.Module, l0 int32, l1 int32, l2 int32) 
 
 func (h *guestImports) Path_chown(m *base.Module, l0 int32, l1 int32, l2 int32, l3 int32, l4 int32) int32 {
 	return h.pathChown(h.ctx, guestModule{m}, uint32(l0), uint32(l1), l2, l3, l4)
+}
+
+func (h *guestImports) Path_mkfifo(m *base.Module, l0 int32, l1 int32, l2 int32) int32 {
+	return h.pathMkfifo(h.ctx, guestModule{m}, uint32(l0), uint32(l1), l2)
+}
+
+func (h *guestImports) Path_times(m *base.Module, l0 int32, l1 int32, l2 int64, l3 int64) int32 {
+	return h.pathTimes(h.ctx, guestModule{m}, uint32(l0), uint32(l1), l2, l3)
+}
+
+func (h *guestImports) Path_space(m *base.Module, l0 int32, l1 int32, l2 int32) int32 {
+	return h.pathSpace(h.ctx, guestModule{m}, uint32(l0), uint32(l1), uint32(l2))
 }
 
 func (h *guestImports) Dns_query(m *base.Module, l0 int32, l1 int32, l2 int32, l3 int32, l4 int32, l5 int32) int32 {

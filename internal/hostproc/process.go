@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/mpyw/gophper/internal/hostnet"
 	"github.com/mpyw/gophper/internal/hostpath"
@@ -172,7 +173,7 @@ type processExports struct {
 
 func (x processExports) spawn(ctx context.Context, m wasi.Module,
 	pathPtr, pathLen uint32, search int32, argvPtr, argvLen, envpPtr, envpLen, cwdPtr, cwdLen uint32,
-	fdsPtr uint32, nfds int32, pidPtr uint32,
+	fdsPtr uint32, nfds int32, ignored int64, pidPtr uint32,
 ) int32 {
 	p := x.from(ctx)
 	if !p.allowed {
@@ -210,7 +211,13 @@ func (x processExports) spawn(ctx context.Context, m wasi.Module,
 		}
 	}
 
-	if err := cmd.Start(); err != nil {
+	ready, err := processIgnoreSignals(cmd, ignored)
+	if err != nil {
+		return errnoFrom(err)
+	}
+	err = cmd.Start()
+	ready()
+	if err != nil {
 		return errnoFrom(err)
 	}
 	pid := int32(cmd.Process.Pid)
@@ -456,8 +463,7 @@ func (x processExports) wait(ctx context.Context, m wasi.Module, pid, flags int3
 	}
 }
 
-// kill signals a child, or instances of the family. Other processes are out
-// of reach: PHP sees none.
+// kill signals a child, instances of the family, or any process of the host's.
 func (x processExports) kill(ctx context.Context, pid, sig int32) int32 {
 	p := x.from(ctx)
 	p.mu.Lock()
@@ -465,7 +471,10 @@ func (x processExports) kill(ctx context.Context, pid, sig int32) int32 {
 	done := c != nil && c.done
 	p.mu.Unlock()
 	if c == nil {
-		return p.signalFamily(pid, sig)
+		if errno := p.signalFamily(pid, sig); errno != wasi.ESRCH {
+			return errno
+		}
+		return p.signalStranger(pid, sig)
 	}
 	if sig == 0 || done {
 		return 0
@@ -474,6 +483,23 @@ func (x processExports) kill(ctx context.Context, pid, sig int32) int32 {
 		return p.signalFamily(pid, sig)
 	}
 	return c.signal(sig)
+}
+
+// signalStranger sends sig to a process of the host's that PHP did not start.
+// A script that may run programs could run kill, so it may do this too.
+func (p *Processes) signalStranger(pid, sig int32) int32 {
+	// Not -1, which is every process of the user's: PHP means its own.
+	if !p.allowed || pid == 0 || pid == -1 {
+		return wasi.ESRCH
+	}
+	s, ok := ProcessHostSignal(sig)
+	if !ok && sig != 0 {
+		return wasi.EINVAL
+	}
+	if sig == 0 {
+		s = syscall.Signal(0)
+	}
+	return processSignalPID(int(pid), s)
 }
 
 // signal sends sig to a process of the host's.

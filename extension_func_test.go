@@ -17,6 +17,8 @@ import (
 )
 
 // extensionRun runs PHP code with the extensions, and returns what it printed.
+//
+//declscope:shared // fiber_test.go has functions in Go too
 func extensionRun(t *testing.T, e *gophper.Engine, code string, exts ...*gophper.Extension) string {
 	t.Helper()
 	var out bytes.Buffer

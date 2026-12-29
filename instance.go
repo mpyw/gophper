@@ -22,19 +22,33 @@ import (
 
 // engineInstance is the host side of one running PHP instance: the state
 // of each package of host functions. The VM is the wasi.Run they share.
+//
+//declscope:shared // the guest's imports call it
 type engineInstance struct {
-	family    *engineFamily
-	wasi      *base.WasiStubs
-	vm        *hostvm.VM
-	signals   *hostsig.Signals
-	sockets   *hostnet.Sockets
+	//declscope:private
+	family *engineFamily
+	//declscope:private
+	wasi *base.WasiStubs
+	//declscope:private
+	vm *hostvm.VM
+	//declscope:private
+	signals *hostsig.Signals
+	//declscope:private
+	sockets *hostnet.Sockets
+	//declscope:private
 	processes *hostproc.Processes
-	system    *hostsys.System
-	ranges    *hostsys.Range
-	tty       *hosttty.TTY
-	ipc       *hostipc.IPC
+	//declscope:private
+	system *hostsys.System
+	//declscope:private
+	ranges *hostsys.Range
+	//declscope:private
+	tty *hosttty.TTY
+	//declscope:private
+	ipc *hostipc.IPC
+	//declscope:private
 	functions *hostfn.Session
 	// extensions is what functions runs.
+	//declscope:private
 	extensions *extensionRun
 	fibers     *fiberSet
 }
@@ -54,7 +68,7 @@ func newEngineInstance(ctx context.Context, cancel context.CancelFunc, binDir st
 	inst.processes.Descriptor = w.HostDescriptor
 	inst.processes.Signals = inst.signals
 	inst.tty = hosttty.NewTTY(vm, [3]any{opts.Stdin, opts.Stdout, opts.Stderr})
-	inst.system = hostsys.NewSystem(vm, hostPath, w.HostDescriptor, create)
+	inst.system = hostsys.NewSystem(vm, hostPath, w.HostDescriptor, [3]any{opts.Stdin, opts.Stdout, opts.Stderr}, create)
 	inst.ranges = hostsys.NewRange(hostPath, w.HostDescriptor)
 	// Objects of System V IPC outlive the run, for others to use. That is
 	// for a script that may do so on the host too, with a process.
@@ -101,6 +115,8 @@ const engineFunctionGrace = 2 * time.Second
 type engineInstanceKey struct{}
 
 // engineInstanceFrom returns the instance a host call comes from.
+//
+//declscope:shared // the guest's imports call it
 func engineInstanceFrom(ctx context.Context) *engineInstance {
 	inst, _ := ctx.Value(engineInstanceKey{}).(*engineInstance)
 	return inst

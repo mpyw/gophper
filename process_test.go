@@ -73,8 +73,19 @@ func TestProcess(t *testing.T) {
 			$p = proc_open(['sh', '-c', 'kill -SEGV $$'], [], $pipes);
 			do { usleep(10000); $st = proc_get_status($p); } while ($st['running']);
 			echo $st['termsig'];`, "11"},
-		{"posix_kill reaches only children", `
-			var_export([posix_kill(1, 0), posix_strerror(posix_get_last_error())]);`, "array (\n  0 => false,\n  1 => 'No such process',\n)"},
+		{"posix_kill to a process that PHP did not start", `
+			$pid = (int) shell_exec('sleep 10 > /dev/null 2>&1 & echo $!');
+			var_export(posix_kill($pid, 0) && posix_kill($pid, SIGKILL));
+			for ($i = 0; $i < 500 && posix_kill($pid, 0); $i++) usleep(10000);
+			echo ' ', posix_strerror(posix_get_last_error());`, "true No such process"},
+		{"a child ignores what PHP ignores", `
+			pcntl_signal(SIGTERM, SIG_IGN); pcntl_signal(SIGUSR1, fn() => 1);
+			echo proc_close(proc_open('kill -TERM $$; echo on; kill -USR1 $$; echo no', [], $pipes));`, "on\n10"},
+		{"a child does not get what PHP blocks", `
+			pcntl_sigprocmask(SIG_BLOCK, [SIGTERM], $old);
+			$a = proc_open(['sh', '-c', 'kill -TERM $$; exit 3'], [], $pipes);
+			pcntl_sigprocmask(SIG_SETMASK, $old);
+			echo proc_close($a), ' ', proc_close(proc_open(['sh', '-c', 'kill -TERM $$; exit 3'], [], $pipes));`, "3 15"},
 		{"posix_kill to a child", `
 			$p = proc_open(['sleep', '10'], [], $pipes);
 			$pid = proc_get_status($p)['pid'];

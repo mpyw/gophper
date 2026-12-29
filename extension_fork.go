@@ -22,7 +22,7 @@ func (r *extensionRun) fork() *extensionRun {
 	c.values, c.pointers = map[int64]*goValue{}, map[any]*goValue{}
 	copies := map[*goValue]*goValue{}
 	for id, v := range r.values {
-		copies[v] = v.share(newConversion(context.Background(), c, v.extension()))
+		copies[v] = v.runShare(newConversion(context.Background(), c, v.runExtension()))
 		c.values[id] = copies[v]
 	}
 	for p, v := range r.pointers {
@@ -31,8 +31,8 @@ func (r *extensionRun) fork() *extensionRun {
 	return c
 }
 
-// extension returns the one whose function made the value, or nil.
-func (v *goValue) extension() *Extension {
+// runExtension returns the one whose function made the value, or nil.
+func (v *goValue) runExtension() *Extension {
 	switch {
 	case v.iter != nil:
 		return v.iter.conv.ext
@@ -42,8 +42,8 @@ func (v *goValue) extension() *Extension {
 	return nil
 }
 
-// share returns the value for another instance, where conv converts.
-func (v *goValue) share(conv *conversion) *goValue {
+// runShare returns the value for another instance, where conv converts.
+func (v *goValue) runShare(conv *conversion) *goValue {
 	if v.owners == nil {
 		v.owners = &atomic.Int32{}
 		v.owners.Store(1)

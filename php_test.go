@@ -34,6 +34,7 @@ func runPHP(t *testing.T, code string) (string, int) {
 	return out.String(), exit
 }
 
+//declscope:shared // features_test.go needs it too
 func phpWorkingDir(t *testing.T) string {
 	t.Helper()
 	wd, err := os.Getwd()

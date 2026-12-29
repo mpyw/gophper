@@ -69,7 +69,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	if len(picked) == 0 {
 		return fmt.Errorf("no suite is named %s", strings.Join(fs.Args(), " "))
 	}
-	if _, err := fmt.Fprint(out, "| Package | Version | Tests | Same result | Known differences | New differences |\n| --- | --- | --- | --- | --- | --- |\n"); err != nil {
+	if _, err := fmt.Fprint(out, "| Package | Version | Tests | Same result | Skipped by native PHP only | Known differences | New differences |\n| --- | --- | --- | --- | --- | --- | --- |\n"); err != nil {
 		return err
 	}
 	var failed, details []string
@@ -80,7 +80,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			details = append(details, fmt.Sprintf("\n%s: %v\n", s.name, err))
 			continue
 		}
-		if _, err := fmt.Fprintf(out, "| %s | %s | %d | %d | %d | %d |\n", s.repo+suffix(s), s.tag, res.tests, res.same, res.known, len(res.fresh)); err != nil {
+		if _, err := fmt.Fprintf(out, "| %s | %s | %d | %d | %d | %d | %d |\n", s.repo+suffix(s), s.tag, res.tests, res.same, res.more, res.known, len(res.fresh)); err != nil {
 			return err
 		}
 		if len(res.fresh) > 0 {
@@ -107,7 +107,10 @@ func suffix(s suite) string {
 
 type result struct {
 	tests, same, known int
-	fresh              []string
+	// more is how many tests native PHP skips, as it lacks an extension,
+	// and gophper passes.
+	more  int
+	fresh []string
 }
 
 func (r runner) compare(ctx context.Context, s suite, known []knownRule) (result, error) {
@@ -149,6 +152,13 @@ func (r runner) install(ctx context.Context, s suite) (string, error) {
 	if out, err := composer.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("composer: %w\n%s", err, tail(out))
 	}
+	for _, script := range s.prepare {
+		cmd := exec.CommandContext(ctx, r.gophper, "php", script)
+		cmd.Dir = src
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return "", fmt.Errorf("%s: %w\n%s", script, err, tail(out))
+		}
+	}
 	return src, os.WriteFile(done, nil, 0o644)
 }
 
@@ -163,6 +173,9 @@ func (r runner) test(ctx context.Context, s suite, src, label string, php ...str
 		phpunit = "vendor/bin/phpunit"
 	}
 	args := slices.Concat(php[1:], []string{"-d", "short_open_tag=0", "-d", "memory_limit=1G", phpunit}, s.args, []string{"--log-junit", report})
+	if s.repo != "symfony/symfony" { // Its script knows no such option.
+		args = append(args, "--no-coverage")
+	}
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, php[0], args...)
@@ -181,6 +194,9 @@ func (r runner) test(ctx context.Context, s suite, src, label string, php ...str
 	tests, err := parseReport(data)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", report, err)
+	}
+	if len(tests) == 0 {
+		return nil, fmt.Errorf("%s ran no test\n%s", label, tail(out))
 	}
 	return tests, nil
 }
@@ -236,6 +252,13 @@ func parseReport(data []byte) (map[string]outcome, error) {
 func diff(suite string, native, ours map[string]outcome, known []knownRule) result {
 	var res result
 	names := map[string]struct{}{}
+	// PHPUnit names a test that it skips early without its data sets.
+	sets := map[string]bool{}
+	for name := range ours {
+		if test, _, ok := strings.Cut(name, " with data set "); ok {
+			sets[test] = true
+		}
+	}
 	for _, tests := range []map[string]outcome{native, ours} {
 		for name := range tests {
 			names[name] = struct{}{}
@@ -247,6 +270,11 @@ func diff(suite string, native, ours map[string]outcome, known []knownRule) resu
 		switch {
 		case a == b:
 			res.same++
+		case a == "skipped" && b == "passed", a == "skipped" && b == "absent" && sets[name]:
+			res.more++
+		case a == "absent" && b != "failed":
+			// It leaves out a class that needs a missing extension.
+			res.more++
 		case slices.ContainsFunc(known, func(k knownRule) bool { return k.matches(suite, name) }):
 			res.known++
 		default:

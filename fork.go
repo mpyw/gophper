@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"sync"
+	"sync/atomic"
 
 	"github.com/mpyw/gophper-wasm/php"
 	"github.com/mpyw/gophper-wasm/php/base"
@@ -23,6 +25,9 @@ import (
 type engineFamily struct {
 	engine *Engine
 	opts   Options
+	// ctx is the run's. A fork may outlive the instance it came from, so its
+	// own context is made from this one.
+	ctx context.Context
 
 	forks sync.WaitGroup
 	mu    sync.Mutex
@@ -91,17 +96,16 @@ func engineTerminalSignal(sig int32) bool { return sig == 1 || sig == 2 || sig =
 
 // fork is the proc_fork host function. It starts a copy of the instance, and
 // returns its PID or -errno.
+//
+//declscope:shared // the guest's imports call it
 func (i *engineInstance) fork(ctx context.Context, m *base.Module) int32 {
 	switch {
 	case !i.processes.Allowed():
 		return -wasi.EPERM
-	case i.fibers.suspended():
-		// Its stack is a goroutine's, which has no copy.
-		return -wasi.ENOTSUP
 	case ctx.Err() != nil:
 		return -wasi.EAGAIN
 	}
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := context.WithCancel(i.family.ctx)
 	vm := hostvm.NewVM(ctx, cancel)
 	c := &engineInstance{family: i.family, vm: vm, wasi: i.wasi.Fork(), signals: i.signals.Fork(vm), fibers: newFiberSet()}
 	vm.Pending = c.signals.Pending
@@ -155,18 +159,48 @@ func (i *engineInstance) fork(ctx context.Context, m *base.Module) int32 {
 // engineCopy makes to, which has not started, what from is now: its memory
 // and the end of its stack. to needs no copy of what is there already.
 func engineCopy(to, from *base.Module) (*base.Module, error) {
-	const page = 4096
 	const wasmPage = 65536
-	size := len(from.Memory)
+	size, fresh := len(from.Memory), len(to.Memory)
 	to.MaxMem = from.MaxMem
-	if grow := (size - len(to.Memory)) / wasmPage; grow > 0 && base.MemoryGrow(to, int32(grow)) < 0 {
+	if grow := (size - fresh) / wasmPage; grow > 0 && base.MemoryGrow(to, int32(grow)) < 0 {
 		return to, errors.New("gophper: no memory for a copy of PHP")
 	}
-	for at := 0; at < size; at += page {
-		if a, b := to.Memory[at:at+page], from.Memory[at:at+page]; !bytes.Equal(a, b) {
-			copy(a, b)
-		}
+	// A script that once used much memory leaves a large one, mostly zeros.
+	// One goroutine takes 80 ms for each GiB of it, and PHP waits for them.
+	const chunk = 1 << 20
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), 8, size/chunk+1) {
+		wg.Go(func() {
+			for {
+				at := int(next.Add(chunk)) - chunk
+				if at >= size {
+					return
+				}
+				engineCopyPages(to.Memory, from.Memory, at, min(at+chunk, size), fresh)
+			}
+		})
 	}
+	wg.Wait()
 	base.RestoreGlobals(to, base.SaveGlobals(from))
 	return to, nil
+}
+
+// enginePage is a page of zeros.
+var enginePage [4096]byte
+
+// engineCopyPages copies the pages of from that differ, from at up to end.
+// From fresh on, to has zeros that nobody has read. They stay that way where
+// from has zeros too, since a page takes memory of the host once it is read.
+func engineCopyPages(to, from []byte, at, end, fresh int) {
+	for ; at < end; at += len(enginePage) {
+		page := from[at : at+len(enginePage)]
+		now := enginePage[:]
+		if at < fresh {
+			now = to[at : at+len(enginePage)]
+		}
+		if !bytes.Equal(now, page) {
+			copy(to[at:], page)
+		}
+	}
 }
