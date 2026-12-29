@@ -1,6 +1,6 @@
 ---
 name: wasm-host
-description: Change gophper's core - the Engine, instances, timeouts and interrupts, signals, host paths, processes, sockets, Go functions, or the file system PHP sees (internal/hostfs). Use before editing engine.go, guest.go, guest_imports.go, instance.go, options.go, function.go, internal/wasi or internal/host*.
+description: Change gophper's core - the Engine, instances, timeouts and interrupts, signals, host paths, processes, sockets, PHP extensions written in Go, or the file system PHP sees (internal/hostfs). Use before editing engine.go, guest.go, guest_imports.go, instance.go, options.go, extension*.go, internal/wasi or internal/host*.
 ---
 
 # The wasm host
@@ -9,7 +9,13 @@ The root package is the public API and the wiring. Everything else is in `intern
 
 | Group | Package | Holds |
 | --- | --- | --- |
-| Public API | root: `engine.go`, `options.go`, `function.go` | `Engine`, `Options`, `EngineConfig`, `Function` |
+| Public API | root: `engine.go`, `options.go` | `Engine`, `Options`, `EngineConfig` |
+| | root: `extension.go`, and `extension_class.go`, `_interface`, `_enum`, `_exception`, `_property`, `_func`, `_convert` | `Extension` and its builders |
+| | root: `extension_call.go`, `_phpobject`, `_stream`, `_throw` | What Go code uses to reach PHP, and to throw |
+| Extensions | root: `extension_set.go` | Checks the definitions, and writes them for the guest |
+| | root: `extension_type.go`, `extension_object.go` | A `codec` for each Go type: its PHP declaration, and both conversions |
+| | root: `extension_run.go`, `_govalue`, `_handle`, `_conversion` | One instance's tables of Go values that PHP has, and of PHP values that Go has |
+| | root: `extension_wire.go` | The encoding of ABI.md |
 | Wiring | root: `instance.go` | One run's state from each package below |
 | | root: `guest.go`, `guest_imports.go` | The translated PHP: its memory, how it starts and ends, and the host functions it imports |
 | Shared contract | `internal/wasi` | WASI's errno values, and `Run`: what a host function needs from the instance |
@@ -18,7 +24,7 @@ The root package is the public API and the wiring. Everything else is in `intern
 | | `internal/hostnet` | Sockets, pipes, DNS |
 | | `internal/hostproc` | Child processes |
 | | `internal/hostsys` | Users, locks, permissions, host paths |
-| | `internal/hostfn` | PHP functions written in Go |
+| | `internal/hostfn` | Calls of Go functions: a goroutine for each, and its requests to PHP |
 | Protocol | `internal/fcgi` | FastCGI, for `server` and the workers |
 
 `internal/` stays flat. A package's name is its path's last element, so `internal/host/net` would be a package `net` that hides the standard library's.

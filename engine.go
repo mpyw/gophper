@@ -25,7 +25,7 @@ import (
 )
 
 // engineABIVersion is the phpwasm.ABIVersion this host implements.
-const engineABIVersion = 3
+const engineABIVersion = 4
 
 // engineWASMABIVersion is a var so that a test can be a gophper-wasm of
 // another version.
@@ -60,7 +60,7 @@ func NewEngine(_ context.Context, cfg EngineConfig) (*Engine, error) {
 	hostnet.ExportSockets(host, engineFrom(func(i *engineInstance) *hostnet.Sockets { return i.sockets }))
 	hostproc.ExportProcesses(host, engineFrom(func(i *engineInstance) *hostproc.Processes { return i.processes }))
 	hostsys.ExportSystem(host, engineFrom(func(i *engineInstance) *hostsys.System { return i.system }))
-	hostfn.ExportFunctions(host, engineFrom(func(i *engineInstance) *hostfn.Functions { return i.functions }))
+	hostfn.Export(host, engineFrom(func(i *engineInstance) *hostfn.Session { return i.functions }))
 	hostnet.ExportDNS(host, engineFrom(func(i *engineInstance) *hostnet.Sockets { return i.sockets }))
 	e.newGuest = guestNewWith(host)
 	return e, nil
@@ -112,6 +112,15 @@ func (e *Engine) run(ctx context.Context, argv0 string, opts Options) (code int,
 	if need := int64(php.InitialMemoryBytes); opts.MemoryLimit > 0 && opts.MemoryLimit < need {
 		return 0, fmt.Errorf("gophper: MemoryLimit %d is below the %d bytes PHP starts with", opts.MemoryLimit, need)
 	}
+	for _, x := range opts.Extensions {
+		if x != nil {
+			x.fixed.Store(true)
+		}
+	}
+	extensions, err := setCompile(opts.Extensions)
+	if err != nil {
+		return 0, err
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer context.AfterFunc(e.closing, cancel)()
@@ -120,7 +129,8 @@ func (e *Engine) run(ctx context.Context, argv0 string, opts Options) (code int,
 	if e.phpBinary != "" {
 		binDir = filepath.Dir(e.phpBinary)
 	}
-	inst := newEngineInstance(ctx, cancel, binDir, opts)
+	inst := newEngineInstance(ctx, cancel, binDir, opts, extensions)
+	defer inst.functions.Close()
 	defer inst.signals.Stop()
 	defer inst.sockets.Close()
 	defer inst.processes.Close()
@@ -162,6 +172,10 @@ func (e *Engine) run(ctx context.Context, argv0 string, opts Options) (code int,
 	}
 	if err == nil && ctx.Err() != nil {
 		err = ctx.Err()
+	}
+	if len(inst.extensions.problems) > 0 {
+		// PHP stopped before the script.
+		return 0, errors.Join(inst.extensions.problems...)
 	}
 	return code, err
 }

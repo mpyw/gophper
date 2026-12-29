@@ -53,19 +53,20 @@ defer h.Close()
 return http.ListenAndServe("127.0.0.1:8080", h)
 ```
 
-PHP can call functions written in Go:
+PHP can use functions and classes written in Go. Their PHP signatures come from the Go types:
 
 ```go
+ext := gophper.NewExtension("myapp")
+ext.Func("repeat", strings.Repeat).Params("s", "times = 2") // repeat(string $s, int $times = 2): string
+
 code, err := engine.RunCLI(ctx, gophper.Options{
-	Args:   []string{"-r", `echo go_add(20, 22), "\n";`},
-	Stdout: os.Stdout,
-	Functions: map[string]gophper.Function{
-		"go_add": func(ctx context.Context, args []any) (any, error) {
-			return args[0].(int64) + args[1].(int64), nil
-		},
-	},
+	Args:       []string{"-r", `echo repeat("ab"), "\n";`},
+	Stdout:     os.Stdout,
+	Extensions: []*gophper.Extension{ext},
 })
 ```
+
+See [Extensions in Go](#extensions-in-go).
 
 > [!IMPORTANT]
 > PHP gets nothing of the host unless `Options` says so: no files, no processes, no network.
@@ -115,14 +116,14 @@ gophper fcgi --listen unix:/run/gophper.sock --mount /var/www -d max_execution_t
 
 | Example | What it shows |
 | --- | --- |
-| `fibonacci` | A Go function that PHP calls, against the same recursion in PHP |
+| `fibonacci` | A function of a Go extension, against the same recursion in PHP |
 | `todos` | A Laravel 13 app with Blade only |
 | `todos-serve` | `todos` over HTTP, with `server.HTTPHandler` |
 | `todos-fcgi` | `todos` as a FastCGI server, with FrankenPHP in front as the web server |
 
 ## References
 
-- Library: [Packages](#packages), [Engine](#engine), [Go functions](#go-functions), [Sandbox](#sandbox)
+- Library: [Packages](#packages), [Engine](#engine), [Extensions in Go](#extensions-in-go), [Sandbox](#sandbox)
 - Tool: [Install](#install), [Commands](#commands), [Global options](#global-options), [gophper php](#gophper-php), [gophper serve](#gophper-serve), [gophper fcgi](#gophper-fcgi), [Options for serve and fcgi](#options-for-serve-and-fcgi)
 - Both: [Extensions](#extensions), [What works](#what-works), [Windows](#windows)
 
@@ -144,17 +145,136 @@ gophper fcgi --listen unix:/run/gophper.sock --mount /var/www -d max_execution_t
 | `Engine.RunCGI(ctx, opts)` | Runs php-cgi once in CGI mode and returns its exit code. The request comes from CGI variables in `Env`, and the body from `Stdin`. The raw response goes to `Stdout`, headers included. |
 | `Engine.Close(ctx)` | Cancels the runs in progress and waits for them. A later run returns `ErrEngineClosed`. |
 
-### Go functions
+### Extensions in Go
 
-`Options.Functions` maps PHP function names to Go functions.
-Values convert like this, in both directions:
+An `Extension` holds functions, classes, interfaces, enums, exceptions and constants written in Go.
+Pass it in `Options.Extensions`, or in `PHPConfig.Extensions` for `server`.
 
-| PHP | Go |
+```go
+type User struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+func (u *User) Greet(times int) string { return "Hi " + u.Name + strings.Repeat("!", times) }
+
+type Users struct{ all map[int]*User }
+
+func (u *Users) Find(ctx context.Context, id int) (*User, error) {
+	if user := u.all[id]; user != nil {
+		return user, nil
+	}
+	return nil, fmt.Errorf("user %d: %w", id, sql.ErrNoRows)
+}
+
+ext := gophper.NewExtension("myapp")
+ext.Func("users", func() *Users { return users }).Returns("Users")
+ext.Class[Users]("Users").Method("find", (*Users).Find).Params("id").Returns("User")
+ext.Class[User]("User").Fields("id", "name").Method("greet", (*User).Greet).Params("times = 1")
+ext.Exception("NotFound").Match(sql.ErrNoRows)
+```
+
+PHP then has this, in reflection too:
+
+```php
+function users(): Users {}
+
+final class Users {
+    public function find(int $id): User {}
+}
+
+final class User {
+    final public int $id { get {} }
+    final public string $name { get {} }
+    public function greet(int $times = 1): string {}
+}
+
+class NotFound extends RuntimeException {}
+```
+
+| Call | What it defines |
 | --- | --- |
-| `null`, `bool`, `int`, `float`, `string` | `nil`, `bool`, `int64`, `float64`, `string` |
-| An array with the keys 0 to n-1 | `[]any` |
-| Any other array, or an object | `map[string]any` |
-| An exception (`RuntimeException`) | A returned `error` |
+| `Func(name, fn)` | A function. `fn` is `func([ctx,] args...) ([T,] [error])`. |
+| `Class[T](name)` | A class whose objects are `*T`. See the next table. |
+| `Interface[T](name)` | An interface. `Adapt` lets PHP classes implement it for Go. |
+| `Enum[T](name)` | A backed enum for a named string or integer type |
+| `Exception(name)` | An exception class with a message. `Match` ties it to Go errors. |
+| `Const(name, value)` | A constant |
+| `Convert(to, from)` | How a Go type appears in PHP, such as `ext.Convert(uuid.UUID.String, uuid.Parse)` |
+| `Err()` | Every mistake in the definitions, each with its Go file and line. Check it in a test. |
+| `Stub()` | PHP declarations of everything, for IDEs and static analysis |
+
+| A class has | Call |
+| --- | --- |
+| `new` | `Constructor(fn)`. Without it, only Go makes objects. |
+| Methods | `Method(name, fn)`, `Static(name, fn)` |
+| Properties | `Fields(names...)`, `WritableFields(names...)`, `Property(name, get).Set(set)` |
+| A parent, interfaces, constants | `Extends`, `Implements`, `Const` |
+| Subclasses in PHP | `Open()`. A class is `final` otherwise. |
+| `clone`, `serialize` | `Clone(fn)`, `Serialize(to, from)`. Both throw otherwise. |
+| A cleanup | `OnRelease(fn)`. It runs once PHP lets go of the object, at the end of the request at the latest. |
+
+#### Parameters
+
+Go has no names for parameters at run time, so `Params` gives them, in PHP's own syntax:
+
+| Written | Means |
+| --- | --- |
+| `"name"` | The type comes from Go |
+| `"times = 1"` | A default. It is a constant expression of PHP. |
+| `"int\|string $id"` | A more exact type than the Go type gives, here for an `any` |
+| `"?user"`, `"fn = null"` | `null` is allowed. Go gets `nil`. |
+| `"&count"` | By reference. The Go parameter is a pointer. |
+| `"#[SensitiveParameter] password"` | Stack traces hide the value |
+
+`Returns` does the same for the result.
+
+#### Types
+
+| Go | PHP |
+| --- | --- |
+| `bool`, `string`, `[]byte` | `bool`, `string`, `string` |
+| Every integer type, `float32`, `float64` | `int`, `float` |
+| `[]T`, `map[string]T`, `map[int]T` | `array`, with the exact type in the doc comment |
+| A struct | `array`, with a key for each field. `php` and `json` tags name the keys. |
+| `*T` of a class | The class. As a result, `null` is allowed too. |
+| `*string` and other pointers | `?string` |
+| `time.Time` | `DateTimeInterface`. As a result, `DateTimeImmutable`. |
+| `func(...) (T, error)` | `callable`. As a result, `Closure`. |
+| `iter.Seq[T]`, `iter.Seq2[K, V]` | `iterable`. As a result, `Iterator`. |
+| `io.Reader`, `io.Writer` and their kin | A stream |
+| `*gophper.Object` | `object` |
+| `any` | `mixed` |
+
+> [!WARNING]
+> `int` has 32 bits, because PHP runs as a 32-bit program here. `PHP_INT_MAX` is 2147483647.
+> A Go integer outside that range throws a `ValueError`. Return a `string` or a `float64` for one.
+
+#### Errors
+
+| Go | PHP |
+| --- | --- |
+| A returned `error` | A `RuntimeException`, or the class that `Match` ties to it |
+| `gophper.Throw("DomainException", "...")` | An exception of that class |
+| A returned error that is a `*T` of a class | That object, for a class that `Extends` an exception |
+| An exception from a callback | It reaches Go as an `error`. Return it, wrapped or not, and PHP gets it back. |
+| A panic | The run ends, and returns a `*gophper.PanicError`. `server` answers 500. |
+
+#### Calling PHP
+
+| Call | What it does |
+| --- | --- |
+| A `func` parameter | Calls the PHP callable |
+| `gophper.Call(ctx, "strlen", s)` | Calls a PHP function |
+| `gophper.New(ctx, "PDO", dsn)` | Makes an object |
+| `Object.Call`, `Object.Get`, `Object.Set` | Use an object |
+
+> [!IMPORTANT]
+> Use them only while PHP waits for a Go function of the same request, and pass on its `ctx`.
+> Any goroutine may, but once the function has returned they fail with `ErrNotInCall`.
+
+`ctx` ends at the end of the request, at a timeout of PHP, or when the client goes away.
+Runs and requests share the extension, so its functions must be safe for concurrent use.
 
 ### Sandbox
 

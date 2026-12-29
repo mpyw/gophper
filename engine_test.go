@@ -398,19 +398,15 @@ func TestFunctionContext(t *testing.T) {
 	stopped := errors.New("stopped by the caller")
 	var value any
 	var cause error
-	_, _ = e.RunCLI(ctx, gophper.Options{
-		Args: []string{"-r", "go_probe();"},
-		Functions: map[string]gophper.Function{
-			"go_probe": func(ctx context.Context, _ []any) (any, error) {
-				value = ctx.Value(key{})
-				cancel(stopped)
-				cause = context.Cause(ctx)
-				return nil, nil
-			},
-		},
+	ext := gophper.NewExtension("probe")
+	ext.Func("go_probe", func(ctx context.Context) {
+		value = ctx.Value(key{})
+		cancel(stopped)
+		cause = context.Cause(ctx)
 	})
+	_, _ = e.RunCLI(ctx, gophper.Options{Args: []string{"-r", "go_probe();"}, Extensions: []*gophper.Extension{ext}})
 	if value != "request" || !errors.Is(cause, stopped) {
-		t.Errorf("a Function got %v, and the cause %v", value, cause)
+		t.Errorf("a Go function got %v, and the cause %v", value, cause)
 	}
 }
 

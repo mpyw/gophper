@@ -1,6 +1,7 @@
 package gophper
 
 import (
+	"context"
 	"io"
 	"os"
 )
@@ -42,9 +43,13 @@ type Options struct {
 	// on after a failed allocation was CVE-2026-109618. Zero means none below
 	// WebAssembly's own 4 GiB.
 	MemoryLimit int64
-	// Functions are PHP functions written in Go, by name. Each becomes an
-	// internal function, which a script calls as any other.
-	Functions map[string]Function
+	// Extensions are PHP extensions written in Go. Each may use the classes
+	// of the others.
+	Extensions []*Extension
+	// RequestContext returns the context that Go functions get, for a host
+	// that serves many requests in one run. It is called at each use. Nil
+	// means the context of the run.
+	RequestContext func() context.Context
 	// Signals delivers signals to PHP, as from signal.Notify. A signal the
 	// script handles, with pcntl_signal(), runs the handler. One it ignores
 	// is dropped. Any other ends the run, with exit code 128 plus the

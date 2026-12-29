@@ -39,9 +39,10 @@ type pool struct {
 	opcacheDir string
 	//declscope:private
 	processes bool
-	// network and memoryLimit go to each instance's Options.
+	// network, memoryLimit and extensions go to each instance's Options.
 	network     bool
 	memoryLimit int64
+	extensions  []*gophper.Extension
 	//declscope:private
 	env []string
 	//declscope:private
@@ -227,6 +228,7 @@ func newPool(engine *gophper.Engine, cfg PHPConfig, files map[string]string) (*p
 		processes:   !cfg.NoProcesses,
 		network:     !cfg.NoNetwork,
 		memoryLimit: cfg.MemoryLimit,
+		extensions:  slices.Clone(cfg.Extensions),
 		env: slices.DeleteFunc(slices.Clone(cfg.Env), func(kv string) bool {
 			// GOPHPER_ names are gophper's own, set by the engine and the router.
 			return poolVariable(kv, poolRequestVariables) || poolVariable(kv, poolStartVariables) || strings.HasPrefix(kv, "GOPHPER_")
@@ -309,7 +311,7 @@ func (p *pool) checkStart() error {
 	var out bytes.Buffer
 	code, err := p.engine.RunCGI(context.Background(), gophper.Options{
 		Args: []string{"-v"}, Env: p.env, Stdout: &out, Stderr: &out,
-		FS: p.fs, HostPath: p.hostPath, MemoryLimit: p.memoryLimit,
+		FS: p.fs, HostPath: p.hostPath, MemoryLimit: p.memoryLimit, Extensions: p.extensions,
 	})
 	what := "php-cgi"
 	if p.memoryLimit > 0 {
@@ -407,7 +409,7 @@ func (p *pool) run(ctx context.Context, vars map[string]string, stdin io.Reader,
 	}
 	return p.engine.RunCGI(ctx, gophper.Options{
 		Env: env, Stdin: stdin, Stdout: stdout, Stderr: stderr, FS: p.fs,
-		HostPath: p.hostPath, Processes: p.processes, Network: p.network, MemoryLimit: p.memoryLimit,
+		HostPath: p.hostPath, Processes: p.processes, Network: p.network, MemoryLimit: p.memoryLimit, Extensions: p.extensions,
 	})
 }
 

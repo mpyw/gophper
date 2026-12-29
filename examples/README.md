@@ -7,7 +7,7 @@ Run each command from this directory.
 
 | Example | What it shows |
 | --- | --- |
-| [`fibonacci`](fibonacci) | A Go function that PHP calls, against the same recursion in PHP |
+| [`fibonacci`](fibonacci) | A function of a Go extension, against the same recursion in PHP |
 | [`todos`](todos) | A Laravel app with Blade only, and no JavaScript build. `todos-serve` and `todos-fcgi` run it. |
 | [`todos-serve`](todos-serve) | `todos` over HTTP, with `server.HTTPHandler`, as `gophper serve` does |
 | [`todos-fcgi`](todos-fcgi) | `todos` as a FastCGI server, with FrankenPHP in front as the web server |
@@ -51,9 +51,7 @@ array(5) {
 The numbers are from an Apple Silicon Mac.
 Both sides run the same algorithm, so the gap is PHP's interpreter against Go's machine code.
 
-> [!NOTE]
-> `server.HTTPHandler` has no Go functions, so `main.go` runs `Engine.RunCGI` for each request itself.
-> `index.php` is embedded and mounted at `/app`.
+`main.go` declares the function in a `gophper.Extension`, and passes it to `server.HTTPHandler`.
 
 ## todos
 

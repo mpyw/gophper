@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -52,8 +53,12 @@ type poolWorker struct {
 	cancel context.CancelFunc
 	// served counts requests. Only the request holding w changes it.
 	served int
-	// done is closed when php-cgi exits.
+	// request is the context of the request it serves, or served last. Go
+	// functions of extensions get it.
+	request atomic.Pointer[context.Context]
+	// done is closed when php-cgi exits, and err is then why.
 	done chan struct{}
+	err  error
 	// listenBy is when php-cgi must listen, until its first connection.
 	// The socket file appears at bind(), a moment before listen(), so a
 	// connection in between is refused. Zero once connected, or for a
@@ -83,10 +88,14 @@ func (p *pool) poolServe(ctx context.Context, vars map[string]string, stdin io.R
 			}
 			return 0, fmt.Errorf("worker: %w", err)
 		}
+		w.request.Store(&ctx)
 		code, err := fcgi.Do(ctx, conn, vars, stdin, stdout, stderr)
 		_ = conn.Close() // Do is done with it, and its result is all that matters
 		if err != nil {
 			p.poolStop(w)
+			if ctx.Err() == nil {
+				err = w.poolWhy(err)
+			}
 			return code, err
 		}
 		if w.served++; w.served >= p.workers.maxRequests {
@@ -96,6 +105,19 @@ func (p *pool) poolServe(ctx context.Context, vars map[string]string, stdin io.R
 		}
 		return code, nil
 	}
+}
+
+// poolWhy returns the panic of a Go function, if that is what ended the
+// worker, and err otherwise.
+func (w *poolWorker) poolWhy(err error) error {
+	select {
+	case <-w.done:
+		if p, ok := errors.AsType[*gophper.PanicError](w.err); ok {
+			return p
+		}
+	case <-time.After(time.Second):
+	}
+	return err
 }
 
 // poolDial connects to w. A worker that just started may not listen yet,
@@ -160,7 +182,15 @@ func (p *pool) poolStart(sock string) (*poolWorker, error) {
 		_, err := p.engine.RunCGI(ctx, gophper.Options{
 			Args: []string{"-b", path.Join(poolWorkersDir, filepath.Base(sock))}, Env: env, Stdout: p.errorLog, Stderr: p.errorLog, FS: p.fs,
 			HostPath: p.hostPath, Processes: p.processes, Network: p.network, MemoryLimit: p.memoryLimit,
+			Extensions: p.extensions,
+			RequestContext: func() context.Context {
+				if r := w.request.Load(); r != nil {
+					return *r
+				}
+				return ctx
+			},
 		})
+		w.err = err
 		if err != nil && ctx.Err() == nil {
 			writePoolLog(p.errorLog, "gophper: worker: %v\n", err)
 		}

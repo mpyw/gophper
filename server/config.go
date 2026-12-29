@@ -3,6 +3,8 @@ package server
 import (
 	"io"
 	"time"
+
+	"github.com/mpyw/gophper"
 )
 
 // PHPConfig is how requests run, for HTTPHandler and FastCGIServer.
@@ -62,6 +64,11 @@ type PHPConfig struct {
 	// refused at once. Zero means
 	// none below WebAssembly's own 4 GiB.
 	MemoryLimit int64
+	// Extensions are PHP extensions written in Go. Each may use the classes
+	// of the others. The context their functions get is that of the request:
+	// http.Request.Context, for HTTPHandler. Requests run at once, so the
+	// functions do too.
+	Extensions []*gophper.Extension
 }
 
 // HTTPConfig configures an HTTPHandler.

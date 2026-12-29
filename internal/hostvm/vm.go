@@ -50,6 +50,8 @@ type VM struct {
 
 	mu    sync.Mutex
 	timer *time.Timer
+	// timeout is closed when timer fires, and replaced with it.
+	timeout chan struct{}
 	// stopped keeps a timer that is firing from arming the next one.
 	stopped bool
 	// interrupted is closed by the next interrupt, then replaced.
@@ -58,7 +60,7 @@ type VM struct {
 
 // NewVM returns the machine for one run. cancel ends it.
 func NewVM(ctx context.Context, cancel context.CancelFunc) *VM {
-	return &VM{ctx: ctx, cancel: cancel, interrupted: make(chan struct{})}
+	return &VM{ctx: ctx, cancel: cancel, interrupted: make(chan struct{}), timeout: make(chan struct{})}
 }
 
 // ExportVM adds set_timeout and yield to b. from returns the VM a call
@@ -132,6 +134,13 @@ func (v *VM) Interruption() <-chan struct{} {
 // Cancel ends the run.
 func (v *VM) Cancel() { v.cancel() }
 
+// TimedOut returns a channel that is closed when the timer now set fires.
+func (v *VM) TimedOut() <-chan struct{} {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.timeout
+}
+
 // SetTimeout replaces the timer. Zero cancels it.
 func (v *VM) SetTimeout(seconds int32) {
 	v.mu.Lock()
@@ -139,6 +148,11 @@ func (v *VM) SetTimeout(seconds int32) {
 	if v.timer != nil {
 		v.timer.Stop()
 		v.timer = nil
+	}
+	select {
+	case <-v.timeout:
+		v.timeout = make(chan struct{})
+	default:
 	}
 	if seconds > 0 && !v.stopped {
 		v.timer = time.AfterFunc(time.Duration(seconds)*time.Second, v.fire)
@@ -159,6 +173,13 @@ func (v *VM) Stop() {
 
 // fire does what zend_timeout_handler() does for a non-ZTS build.
 func (v *VM) fire() {
+	v.mu.Lock()
+	select {
+	case <-v.timeout:
+	default:
+		close(v.timeout)
+	}
+	v.mu.Unlock()
 	var seen byte
 	var hard uint32
 	v.access(func(m wasi.Memory) {

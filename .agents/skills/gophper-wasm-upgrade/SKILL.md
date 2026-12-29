@@ -45,7 +45,7 @@ gophper-wasm's ABI.md is the contract. Every host function is a method of `guest
 | Sockets, pipes, DNS | `internal/hostnet` |
 | Processes | `internal/hostproc` |
 | Users, locks, paths | `internal/hostsys` |
-| Go functions | `internal/hostfn` |
+| Extensions | `internal/hostfn` for the calls, `extension_*.go` for the messages |
 
 A blocking call returns `EINTR` on an interrupt and `EIO` once the run is over, as ABI.md says. Read the wasm-host skill first.
 

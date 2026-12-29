@@ -201,17 +201,17 @@ func TestSignalTerminatesStuckRun(t *testing.T) {
 		<-ready
 		ch <- syscall.SIGTERM
 	}()
+	ext := gophper.NewExtension("probe")
+	ext.Func("go_block", func(ctx context.Context) error {
+		close(ready)
+		<-ctx.Done()
+		return ctx.Err()
+	})
 	start := time.Now()
 	code, err := newTestEngine(t).RunCLI(context.Background(), gophper.Options{
-		Args: []string{"-r", `go_block();`},
-		Functions: map[string]gophper.Function{
-			"go_block": func(ctx context.Context, _ []any) (any, error) {
-				close(ready)
-				<-ctx.Done()
-				return nil, ctx.Err()
-			},
-		},
-		Signals: ch,
+		Args:       []string{"-r", `go_block();`},
+		Extensions: []*gophper.Extension{ext},
+		Signals:    ch,
 	})
 	if err != nil || code != 128+15 {
 		t.Errorf("exit %d, %v", code, err)

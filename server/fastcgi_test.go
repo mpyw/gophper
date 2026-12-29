@@ -41,6 +41,7 @@ type fastCGIClient struct {
 	r    *bufio.Reader
 }
 
+//declscope:shared
 func dialFastCGI(t testing.TB, addr string) *fastCGIClient {
 	t.Helper()
 	conn, err := net.Dial("tcp", addr)
@@ -68,6 +69,7 @@ func (c *fastCGIClient) write(typ uint8, id uint16, content []byte) error {
 	return err
 }
 
+//declscope:shared
 func (c *fastCGIClient) do(id uint16, keep bool, params map[string]string, body []byte) (*fastCGIResponse, error) {
 	if err := c.send(id, keep, params, body); err != nil {
 		return nil, err
@@ -200,6 +202,8 @@ func startFastCGIWith(t testing.TB, configure func(*server.FastCGIConfig)) (addr
 
 // nginxFastCGIParams mimics nginx's fastcgi_params with
 // fastcgi_split_path_info.
+//
+//declscope:shared
 func nginxFastCGIParams(root, method, uri string, extra map[string]string) map[string]string {
 	path, query, _ := strings.Cut(uri, "?")
 	scriptName, pathInfo := path, ""
@@ -624,6 +628,8 @@ func TestFastCGIAllowedClientsUnix(t *testing.T) {
 
 // startFastCGIScripts serves a directory holding scripts, by file name, with
 // one PHP instance.
+//
+//declscope:shared
 func startFastCGIScripts(t *testing.T, scripts map[string]string, configure func(*server.FastCGIConfig)) (addr, root string) {
 	t.Helper()
 	root = t.TempDir()

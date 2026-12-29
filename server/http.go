@@ -383,6 +383,9 @@ func (h *HTTPHandler) servePHP(w *httpRecorder, r *http.Request, route httpRoute
 	if err != nil {
 		if errors.Is(err, errPoolBusy) {
 			http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
+		} else if _, ok := errors.AsType[*gophper.PanicError](err); ok {
+			// PHP is fine. It is a bug of an extension.
+			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		} else {
 			http.Error(w, http.StatusText(http.StatusBadGateway), http.StatusBadGateway)
 		}

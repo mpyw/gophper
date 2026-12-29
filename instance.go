@@ -5,6 +5,7 @@ package gophper
 import (
 	"context"
 	"os"
+	"time"
 
 	"github.com/mpyw/gophper/internal/hostfn"
 	"github.com/mpyw/gophper/internal/hostnet"
@@ -22,10 +23,12 @@ type engineInstance struct {
 	sockets   *hostnet.Sockets
 	processes *hostproc.Processes
 	system    *hostsys.System
-	functions *hostfn.Functions
+	functions *hostfn.Session
+	// extensions is what functions runs.
+	extensions *extensionRun
 }
 
-func newEngineInstance(ctx context.Context, cancel context.CancelFunc, binDir string, opts Options) *engineInstance {
+func newEngineInstance(ctx context.Context, cancel context.CancelFunc, binDir string, opts Options, extensions *extensionSet) *engineInstance {
 	vm := hostvm.NewVM(ctx, cancel)
 	inst := &engineInstance{vm: vm, signals: hostsig.NewSignals(vm)}
 	vm.Pending = inst.signals.Pending
@@ -36,13 +39,18 @@ func newEngineInstance(ctx context.Context, cancel context.CancelFunc, binDir st
 	inst.sockets = hostnet.NewSockets(vm, hostnet.SocketsHostPath(hostPath), opts.Network)
 	inst.processes = hostproc.NewProcesses(vm, inst.sockets, opts.Processes, hostPath, binDir, opts.Stdin, opts.Stdout, opts.Stderr)
 	inst.system = hostsys.NewSystem(vm, hostPath)
-	fns := make(map[string]hostfn.Function, len(opts.Functions))
-	for name, fn := range opts.Functions {
-		fns[name] = hostfn.Function(fn)
+	current := func() context.Context { return ctx }
+	if opts.RequestContext != nil {
+		current = opts.RequestContext
 	}
-	inst.functions = hostfn.NewFunctions(ctx, fns)
+	inst.extensions = &extensionRun{set: extensions}
+	inst.functions = hostfn.NewSession(inst.extensions, current, vm.TimedOut, engineFunctionGrace)
 	return inst
 }
+
+// engineFunctionGrace is how long a Go function may go on once its context
+// is canceled. It is PHP's default hard_timeout.
+const engineFunctionGrace = 2 * time.Second
 
 type engineInstanceKey struct{}
 

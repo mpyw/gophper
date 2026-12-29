@@ -1,0 +1,207 @@
+//declscope:namespace go
+
+package gophper
+
+import (
+	"io"
+	"reflect"
+	"sync/atomic"
+)
+
+// goValue is a Go value that PHP has.
+//
+//declscope:shared
+type goValue struct {
+	id int64
+
+	// An object of a class.
+	class *classBound
+	ptr   reflect.Value
+	// fresh means that the object is being made: another one for the same
+	// pointer is an error.
+	fresh bool
+
+	closure *goClosure
+	iter    *goIterator
+	stream  *goStream
+}
+
+//declscope:shared
+type goClosure struct {
+	fn    reflect.Value
+	bound *funcBound
+	conv  *conversion
+}
+
+//declscope:shared
+type goIterator struct {
+	next func() (any, any, bool)
+	stop func()
+	//declscope:private
+	busy  atomic.Bool
+	key   *codec // nil counts
+	value *codec
+	conv  *conversion
+	// failing means that the second value is an error.
+	failing bool
+	//declscope:private
+	count int64
+}
+
+//declscope:shared
+type goStream struct {
+	any
+	// Each is nil unless PHP may use it.
+	reader io.Reader
+	writer io.Writer
+	seeker io.Seeker
+	//declscope:private
+	err error
+	//declscope:private
+	closed bool
+}
+
+// pointer returns the value as a pointer to a class of its chain, or an
+// invalid Value.
+//
+//declscope:shared
+func (v *goValue) pointer(want reflect.Type) reflect.Value {
+	p := v.ptr
+	for c := v.class; c != nil; c = c.parent {
+		if p.Type().AssignableTo(want) {
+			return p
+		}
+		if c.parent != nil {
+			p = p.Elem().FieldByIndex(c.embed).Addr()
+		}
+	}
+	return reflect.Value{}
+}
+
+// chain calls f for the value as each class it is, the child first.
+//
+//declscope:shared
+func (v *goValue) chain(f func(c *classBound, p reflect.Value)) {
+	p := v.ptr
+	for c := v.class; c != nil && c.t != nil; c = c.parent {
+		f(c, p)
+		if c.parent != nil && c.parent.t != nil {
+			p = p.Elem().FieldByIndex(c.embed).Addr()
+		}
+	}
+}
+
+// free runs what the Go code left for the end of the value.
+//
+//declscope:shared
+func (v *goValue) free() {
+	v.chain(func(c *classBound, p reflect.Value) {
+		if c.release.IsValid() && !c.release.IsNil() {
+			c.release.Call([]reflect.Value{p})
+		}
+	})
+	// An iterator that did not stop in time still runs.
+	if v.iter != nil && !v.iter.busy.Load() {
+		v.iter.stop()
+	}
+	if v.stream != nil {
+		_ = v.stream.close() // PHP is not there to hear of it.
+	}
+}
+
+func (s *goStream) close() error {
+	if c, ok := s.any.(io.Closer); ok && !s.closed {
+		s.closed = true
+		return c.Close()
+	}
+	return nil
+}
+
+// advance writes the next key and value, or null at the end.
+//
+//declscope:shared
+func (i *goIterator) advance(out *wireWriter) error {
+	if i.busy.Swap(true) {
+		// Its own Go function asked for the next value, through PHP.
+		return &throwError{"Error", "Cannot resume an already running iterator"}
+	}
+	k, v, ok := i.next()
+	i.busy.Store(false)
+	if !ok {
+		out.tag(wireNull)
+		return nil
+	}
+	key := &wireWriter{}
+	if i.failing {
+		if err, _ := v.(error); err != nil {
+			return err
+		}
+		k, v = nil, k
+	}
+	if i.key == nil {
+		key.integer(i.count)
+		i.count++
+	} else if err := i.key.encode(i.conv, key, runValueOf(i.key, k)); err != nil {
+		return runIteratorError("key", err)
+	}
+	out.array(2)
+	out.integer(0)
+	out.append(key)
+	out.integer(1)
+	if err := i.value.encode(i.conv, out, runValueOf(i.value, v)); err != nil {
+		return runIteratorError("value", err)
+	}
+	return nil
+}
+
+// serve runs an operation of PHP on a Go stream.
+//
+//declscope:shared
+func (s *goStream) serve(id int32, in *wireReader, out *wireWriter) error {
+	switch id {
+	case runCallRead:
+		buf := make([]byte, in.u32())
+		n, tries := 0, 0
+		for n == 0 && s.err == nil {
+			n, s.err = s.reader.Read(buf)
+			if tries++; n == 0 && s.err == nil && tries == 100 {
+				s.err = io.ErrNoProgress
+			}
+		}
+		if n > 0 {
+			// The error comes with the next read.
+			out.string(string(buf[:n]))
+			return nil
+		}
+		err := s.err
+		if err == io.EOF {
+			// A seek may find more.
+			s.err = nil
+			out.tag(wireNull)
+			return nil
+		}
+		s.err = nil
+		return err
+	case runCallWrite:
+		n, err := s.writer.Write([]byte(in.str()))
+		if err != nil {
+			return err
+		}
+		out.integer(int64(n))
+	case runCallSeek:
+		off := int64(in.u64())
+		n, err := s.seeker.Seek(off, int(in.u32()))
+		if err != nil {
+			out.tag(wireNull) // fseek() returns -1.
+			return nil
+		}
+		s.err = nil
+		out.float(float64(n)) // It may need more than 32 bits.
+	case runCallClose:
+		if err := s.close(); err != nil {
+			return err
+		}
+		out.tag(wireNull)
+	}
+	return nil
+}

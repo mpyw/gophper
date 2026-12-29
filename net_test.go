@@ -209,6 +209,11 @@ func TestSocketUnixRelative(t *testing.T) {
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	var out bytes.Buffer
+	ext := gophper.NewExtension("probe")
+	ext.Func("go_bound", func() bool {
+		_, err := os.Lstat(filepath.Join(dir, "rel.sock"))
+		return err == nil
+	})
 	code, err := newTestEngine(t).RunCLI(context.Background(), gophper.Options{
 		Args: []string{"-r", fmt.Sprintf(`
 			chdir(%q);
@@ -222,12 +227,7 @@ func TestSocketUnixRelative(t *testing.T) {
 		HostPath: gophper.HostPaths,
 		// Checked from the host, while the socket is open: on Windows, a
 		// socket file is a reparse point that WASI does not report.
-		Functions: map[string]gophper.Function{
-			"go_bound": func(context.Context, []any) (any, error) {
-				_, err := os.Lstat(filepath.Join(dir, "rel.sock"))
-				return err == nil, nil
-			},
-		},
+		Extensions: []*gophper.Extension{ext},
 	})
 	if err != nil || code != 0 || out.String() != "bound\n" {
 		t.Errorf("exit %d, %v\n%s", code, err, out.String())

@@ -48,9 +48,13 @@ type guestCalls struct {
 	sigWatch     func(context.Context, int64, int64)
 	sigWait      func(context.Context, int64, int32) int32
 	alarm        func(context.Context, int32) int32
-	fnNames      func(context.Context, wasi.Module, uint32, int32) int32
-	fnCall       func(context.Context, wasi.Module, uint32, uint32, uint32, uint32) int32
+	extDefs      func(context.Context, wasi.Module, uint32, int32) int32
+	extProblem   func(context.Context, wasi.Module, uint32, int32)
+	fnRequest    func(context.Context, int32)
+	fnCall       func(context.Context, wasi.Module, int32, int32, uint32, int32) int32
+	fnResume     func(context.Context, wasi.Module, int32, uint32, int32) int32
 	fnTake       func(context.Context, wasi.Module, uint32, int32) int32
+	objRelease   func(context.Context, int64)
 }
 
 // newGuestCalls takes them from what the host packages export.
@@ -92,9 +96,13 @@ func newGuestCalls(x wasi.Exports) *guestCalls {
 		sigWatch:     guestCall[func(context.Context, int64, int64)](x, "sig_watch"),
 		sigWait:      guestCall[func(context.Context, int64, int32) int32](x, "sig_wait"),
 		alarm:        guestCall[func(context.Context, int32) int32](x, "alarm"),
-		fnNames:      guestCall[func(context.Context, wasi.Module, uint32, int32) int32](x, "fn_names"),
-		fnCall:       guestCall[func(context.Context, wasi.Module, uint32, uint32, uint32, uint32) int32](x, "fn_call"),
+		extDefs:      guestCall[func(context.Context, wasi.Module, uint32, int32) int32](x, "ext_defs"),
+		extProblem:   guestCall[func(context.Context, wasi.Module, uint32, int32)](x, "ext_problem"),
+		fnRequest:    guestCall[func(context.Context, int32)](x, "fn_request"),
+		fnCall:       guestCall[func(context.Context, wasi.Module, int32, int32, uint32, int32) int32](x, "fn_call"),
+		fnResume:     guestCall[func(context.Context, wasi.Module, int32, uint32, int32) int32](x, "fn_resume"),
 		fnTake:       guestCall[func(context.Context, wasi.Module, uint32, int32) int32](x, "fn_take"),
+		objRelease:   guestCall[func(context.Context, int64)](x, "obj_release"),
 	}
 }
 
@@ -242,14 +250,30 @@ func (h *guestImports) Alarm(m *base.Module, l0 int32) int32 {
 	return h.alarm(h.ctx, l0)
 }
 
-func (h *guestImports) Fn_names(m *base.Module, l0 int32, l1 int32) int32 {
-	return h.fnNames(h.ctx, guestModule{m}, uint32(l0), l1)
+func (h *guestImports) Ext_defs(m *base.Module, l0 int32, l1 int32) int32 {
+	return h.extDefs(h.ctx, guestModule{m}, uint32(l0), l1)
+}
+
+func (h *guestImports) Ext_problem(m *base.Module, l0 int32, l1 int32) {
+	h.extProblem(h.ctx, guestModule{m}, uint32(l0), l1)
+}
+
+func (h *guestImports) Fn_request(m *base.Module, l0 int32) {
+	h.fnRequest(h.ctx, l0)
 }
 
 func (h *guestImports) Fn_call(m *base.Module, l0 int32, l1 int32, l2 int32, l3 int32) int32 {
-	return h.fnCall(h.ctx, guestModule{m}, uint32(l0), uint32(l1), uint32(l2), uint32(l3))
+	return h.fnCall(h.ctx, guestModule{m}, l0, l1, uint32(l2), l3)
+}
+
+func (h *guestImports) Fn_resume(m *base.Module, l0 int32, l1 int32, l2 int32) int32 {
+	return h.fnResume(h.ctx, guestModule{m}, l0, uint32(l1), l2)
 }
 
 func (h *guestImports) Fn_take(m *base.Module, l0 int32, l1 int32) int32 {
 	return h.fnTake(h.ctx, guestModule{m}, uint32(l0), l1)
+}
+
+func (h *guestImports) Obj_release(m *base.Module, l0 int64) {
+	h.objRelease(h.ctx, l0)
 }

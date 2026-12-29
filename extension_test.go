@@ -1,3 +1,5 @@
+//declscope:namespace extension
+
 package gophper_test
 
 import (
