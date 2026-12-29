@@ -32,9 +32,9 @@ func TestSystemHost(t *testing.T) {
 	}{
 		{"uid", `echo posix_getuid();`, fmt.Sprint(os.Getuid())},
 		{"user", `echo posix_getpwuid(posix_getuid()) !== false ? 'found' : 'missing';`, "found"},
-		// wasi-libc's utsname holds 64 bytes of it, so php_uname() may cut a
-		// longer one short, as macOS CI runners' names are.
-		{"hostname", `echo gethostname() !== '' && substr(gethostname(), 0, 64) === php_uname('n') ? 'same' : 'differ';`, "same"},
+		// The names of macOS CI runners are longer than the 64 characters that
+		// wasi-libc's own utsname holds.
+		{"hostname", `echo gethostname() !== '' && gethostname() === php_uname('n') ? 'same' : 'differ';`, "same"},
 		{"fileperms", fmt.Sprintf(`printf('%%o', fileperms(%q) & 0777);`, guest), "750"},
 		{"fileowner", fmt.Sprintf(`echo fileowner(%q);`, guest), fmt.Sprint(os.Getuid())},
 		{"chmod", fmt.Sprintf(`chmod(%[1]q, 0640); clearstatcache(); printf('%%o', fileperms(%[1]q) & 0777);`, guest), "640"},
