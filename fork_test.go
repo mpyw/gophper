@@ -255,6 +255,9 @@ func TestForkSignalsOption(t *testing.T) {
 
 // A named pipe between a script and its fork, and one with a program.
 func TestForkFIFO(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no named pipes in its file system")
+	}
 	got, code, err := runFork(context.Background(), t, `
 		$f = tempnam(sys_get_temp_dir(), "fifo"); unlink($f);
 		echo json_encode(posix_mkfifo($f, 0600)), filetype($f), " ", decoct(fileperms($f)), json_encode(is_file($f)), json_encode(posix_mkfifo($f, 0600)), " ";

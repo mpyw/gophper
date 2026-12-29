@@ -25,6 +25,7 @@ func TestFeatures(t *testing.T) {
 		Stdout:    &out,
 		Stderr:    &out,
 		Dir:       gophper.HostToGuest(dir),
+		Env:       phpTempDir(),
 		FS:        gophper.HostFS(),
 		HostPath:  gophper.HostPaths,
 		Processes: true,

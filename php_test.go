@@ -23,6 +23,7 @@ func runPHP(t *testing.T, code string) (string, int) {
 		// As the CLI: the whole host is mounted, and PHP starts in the
 		// directory the test runs in. On Windows, / is no directory.
 		Dir:       gophper.HostToGuest(phpWorkingDir(t)),
+		Env:       phpTempDir(),
 		FS:        gophper.HostFS(),
 		HostPath:  gophper.HostPaths,
 		Processes: true,
@@ -32,6 +33,14 @@ func runPHP(t *testing.T, code string) (string, int) {
 		t.Fatal(err)
 	}
 	return out.String(), exit
+}
+
+// phpTempDir is the environment that has PHP find the host's temporary
+// directory. Without it, PHP takes /tmp, which Windows lacks.
+//
+//declscope:shared // features_test.go needs it too
+func phpTempDir() []string {
+	return []string{"TMPDIR=" + gophper.HostToGuest(os.TempDir())}
 }
 
 //declscope:shared // features_test.go needs it too
