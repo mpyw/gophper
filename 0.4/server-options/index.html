@@ -1295,6 +1295,13 @@ The default php.ini sets <code>variables_order=GPCS</code>, as <code>php.ini-pro
 PHP may start one by default, as with php-fpm. Use <code>--no-processes</code> to stop it.
 PHP may also reach the server's network by default, as with php-fpm. Use <code>--no-network</code> to stop it.</p>
 </div>
+<div class="admonition tip">
+<p class="admonition-title">Tip</p>
+<p>PHP's memory is outside the Go heap, so the Go heap of a server is small.
+Go then collects garbage very often. Both commands set <code>GOGC</code> to 400 to prevent this.
+The <code>GOGC</code> environment variable overrides it.
+In your own Go program, call <code>debug.SetGCPercent(400)</code> from <code>runtime/debug</code> for the same effect.</p>
+</div>
 
 
 
