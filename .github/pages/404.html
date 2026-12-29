@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<!-- The page of the site's root, and of each URL that has no page. pages.yml copies
+     it there. A path without a version leads to the same page of the latest one. -->
+<html lang="en">
+<meta charset="utf-8">
+<title>gophper</title>
+<p>This page doesn't exist. Go to <a href="/gophper/latest/">the documentation</a>.</p>
+<script>
+  const root = "/gophper/";
+  const path = location.pathname.slice(root.length);
+  if (!/^(latest|\d+\.\d+)(\/|$)/.test(path)) {
+    location.replace(root + "latest/" + path + location.search + location.hash);
+  }
+</script>
+</html>

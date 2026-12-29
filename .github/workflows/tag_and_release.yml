@@ -23,3 +23,12 @@ jobs:
     with:
       version: ${{ inputs.version }}
     secrets: inherit
+
+  # "latest" of the documentation becomes this version.
+  site:
+    needs: [release]
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

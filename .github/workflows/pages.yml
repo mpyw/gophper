@@ -1,0 +1,155 @@
+name: Pages
+
+on:
+  push:
+    # Each branch has the docs of one minor version.
+    branches: [main, "v*.x"]
+    # Only rebuild when something the site is generated from changes.
+    # (GitHub Actions does not support YAML anchors, so the list is repeated.)
+    paths:
+      - README.md
+      - docs/**
+      - .github/assets/**
+      - mkdocs.yml
+      - .github/scripts/**
+      - .github/pages/**
+      - .github/workflows/pages.yml
+  # Build and validate, without deploying, on PRs that touch the site.
+  pull_request:
+    paths:
+      - README.md
+      - docs/**
+      - .github/assets/**
+      - mkdocs.yml
+      - .github/scripts/**
+      - .github/pages/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+  # tag_and_release.yml moves "latest" to the version that it released.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One group for all branches, since each deploys the whole gh-pages branch. A pull
+  # request deploys nothing, and has its own.
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  cancel-in-progress: false
+  # Without it, a newer run takes the place of a waiting one of another branch.
+  queue: max
+
+env:
+  # Silence the MkDocs 2 upgrade notice in the build log.
+  DISABLE_MKDOCS_2_WARNING: "true"
+
+jobs:
+  # Needs no Pages permission. Any broken local link, missing anchor, output
+  # collision, missing asset or unmapped README anchor fails it.
+  validate:
+    name: Build & validate site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up docs toolchain
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet -r .github/scripts/docs-requirements.txt
+
+      - name: Unit-test the pipeline
+        run: .venv/bin/python .github/scripts/test-docs-pipeline.py
+
+      # A docs page's link to a file the site doesn't serve, before the build.
+      - name: Check the docs pages' links
+        run: .venv/bin/python .github/scripts/check-docs-links.py
+
+      - name: Assemble the site source
+        run: .venv/bin/python .github/scripts/build-docs-site.py
+
+      - name: Build with MkDocs (strict)
+        run: .venv/bin/mkdocs build --strict
+
+      - name: Validate rendered links, anchors and assets
+        run: .venv/bin/python .github/scripts/check-site-links.py
+
+  # Not for a pull request, and the only job with write scopes. mike builds the site into the
+  # folder of its version on the gh-pages branch, which keeps the older versions.
+  # The whole branch is then deployed, so the Pages source stays GitHub Actions.
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: validate
+    if: github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/heads/v') && endsWith(github.ref, '.x'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up docs toolchain
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet -r .github/scripts/docs-requirements.txt
+
+      - name: Assemble the site source
+        run: .venv/bin/python .github/scripts/build-docs-site.py
+
+      # v0.2.x has the docs of 0.2, and main those of the version after the newest such
+      # branch. "latest" is the newest version that has a tag, so the docs of main don't
+      # take it before their release.
+      - name: Build the version into gh-pages
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin gh-pages:gh-pages || echo "gh-pages doesn't exist yet"
+          case "$GITHUB_REF_NAME" in
+            v*.x)
+              version=${GITHUB_REF_NAME#v} version=${version%.x}
+              # The links to files are written for main.
+              grep -rlZ 'gophper/\(blob\|tree\)/main/' .site/src | xargs -0 sed -i "s#gophper/\(blob\|tree\)/main/#gophper/\1/$GITHUB_REF_NAME/#g"
+              ;;
+            *)
+              newest=$(git ls-remote --heads origin 'v*.x' | sed -n 's#.*refs/heads/v\([0-9]*\.[0-9]*\)\.x$#\1#p' | sort -V | tail -n 1)
+              test -n "$newest"
+              version=${newest%.*}.$((${newest#*.} + 1))
+              ;;
+          esac
+          tags=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/v##' | sort -V)
+          test -n "$tags"
+          title="v$version.*"
+          grep -q "^$version\." <<<"$tags" || title="$title (unreleased)"
+          names=("$version")
+          [[ "$(tail -n 1 <<<"$tags")" != "$version".* ]] || names+=(latest)
+          # mike runs the mkdocs that it finds in the PATH.
+          PATH="$PWD/.venv/bin:$PATH" mike deploy --push --allow-empty --update-aliases --title "$title" "${names[@]}"
+
+      - name: Put the site together
+        run: |
+          git worktree add .site/all gh-pages
+          rm .site/all/.git
+          cp .github/pages/404.html .site/all/404.html
+          cp .github/pages/404.html .site/all/index.html
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: .site/all
+          retention-days: 1
+
+      - name: Configure Pages
+        # enablement: true turns Pages on, with GitHub Actions as the source, on the first run.
+        uses: actions/configure-pages@v6
+        with:
+          enablement: true
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5

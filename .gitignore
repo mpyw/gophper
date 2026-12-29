@@ -10,3 +10,7 @@
 /coverage.txt
 /coverage-bin.txt
 /coverage-merged.txt
+
+# The documentation site, built by mise docs-build
+/.site/
+__pycache__/

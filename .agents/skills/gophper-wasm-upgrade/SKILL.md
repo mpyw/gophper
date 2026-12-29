@@ -32,7 +32,7 @@ Then run everything in AGENTS.md's "Before you finish".
 | If the release changed | Also |
 | --- | --- |
 | `ABIVersion` | Set `engineABIVersion` in `engine.go` to it, and implement the host side (below) |
-| The extensions | README's extension table, and `extension_test.go` |
+| The extensions | The extension table in `docs/php.md`, and `extension_test.go` |
 
 ## The host side of an ABI change
 

@@ -18,7 +18,7 @@ description: Change gophper serve or gophper fcgi - routing, workers, the pool, 
 
 1. Add the field to `PHPConfig` (both servers), `HTTPConfig` or `FastCGIConfig`, with a doc comment.
 2. Add the flag in `cmd/gophper/main.go` with `Sources: env("NAME")`, so that `GOPHPER_NAME` sets it too.
-3. Add a row to README's option table, with the php-fpm or nginx setting it matches.
+3. Add a row to the option table in `docs/serve.md`, `docs/fcgi.md` or `docs/server-options.md`, with the php-fpm or nginx setting it matches.
 4. Test it through `startHTTPWith` or `startFCGIWith` in `server/*_test.go`.
 
 ## Rejected designs

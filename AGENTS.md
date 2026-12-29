@@ -1,6 +1,6 @@
 # gophper
 
-The Go host that runs PHP from gophper-wasm, which is PHP translated to Go. See README.md for the packages.
+The Go host that runs PHP from gophper-wasm, which is PHP translated to Go. See `docs/engine.md` for the packages.
 
 ## Rules
 
@@ -24,6 +24,15 @@ Read the matching one in `.agents/skills/` before you start. Each lists the desi
 | `performance` | Measuring, or changing README's numbers |
 | `declscope-authoring` | Adding, naming or moving any declaration |
 | `declscope-adoption` | Changing declscope's configuration |
+
+## Documentation
+
+README.md is the front page. `docs/*.md` has one page for each topic, and the README's "Documentation" links every page. The menu of the site comes from that section.
+
+- `docs/extensions_test.go` runs all code of the pages about extensions. A block that is not in it fails `TestGuideExtensions`. Change the test first, then copy the code and its output to the page.
+- `mise docs-build` builds and checks the site. `mise docs-serve` shows it.
+- The site has a folder for each minor version. `pages.yml` builds a branch such as `v0.2.x` into `0.2`, and `main` into the version after the newest such branch. `latest` is the newest version that has a tag.
+- Cut the branch of a released minor version, such as `v0.3.x`, from `main` right before the first change for the next one. Without it, `main` overwrites the pages of the released version.
 
 ## Before you finish
 
