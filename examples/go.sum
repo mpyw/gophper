@@ -1,4 +1,4 @@
-github.com/mpyw/gophper-wasm v0.3.0 h1:m6MC3bqtUP27y+57Ot4QGvWwGXuFFlPaQRsDNUgGJBc=
-github.com/mpyw/gophper-wasm v0.3.0/go.mod h1:6IVNjm5Rq+Zgw5qtzPRePHl7GJudULV/F5uVogl82fw=
+github.com/mpyw/gophper-wasm v0.4.0 h1:t71WeOq+D9/kFQCqUF+yk8+cXjEKdkYOAU9WkXXw/FM=
+github.com/mpyw/gophper-wasm v0.4.0/go.mod h1:6IVNjm5Rq+Zgw5qtzPRePHl7GJudULV/F5uVogl82fw=
 golang.org/x/sys v0.48.0 h1:bbX/i/6MgT9BVLM9RT1thmxL04yeTAhbEz4SyadbXoo=
 golang.org/x/sys v0.48.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=

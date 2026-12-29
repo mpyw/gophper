@@ -1,5 +1,5 @@
-github.com/mpyw/gophper-wasm v0.3.0 h1:m6MC3bqtUP27y+57Ot4QGvWwGXuFFlPaQRsDNUgGJBc=
-github.com/mpyw/gophper-wasm v0.3.0/go.mod h1:6IVNjm5Rq+Zgw5qtzPRePHl7GJudULV/F5uVogl82fw=
+github.com/mpyw/gophper-wasm v0.4.0 h1:t71WeOq+D9/kFQCqUF+yk8+cXjEKdkYOAU9WkXXw/FM=
+github.com/mpyw/gophper-wasm v0.4.0/go.mod h1:6IVNjm5Rq+Zgw5qtzPRePHl7GJudULV/F5uVogl82fw=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 github.com/urfave/cli/v3 v3.14.0 h1:a8414NQlHJs0c/iBsulKLzlES0n/lEAskbL2LKpU4/s=
