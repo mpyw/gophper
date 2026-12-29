@@ -19,8 +19,7 @@ A php.ini may still have a line such as `extension=intl`. It does nothing.
 | System | pcntl, posix, session |
 
 > [!NOTE]
-> There is no gmp. GMP is under the LGPL, and every program that uses gophper would have to comply with it.
-> bcmath has big numbers too.
+> There is no gmp. bcmath has big numbers too.
 
 ## Features
 

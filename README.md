@@ -212,6 +212,8 @@ Each keeps its own license. `gophper licenses` prints them all, with the license
 
 > [!IMPORTANT]
 > To distribute a gophper binary, pass on what `gophper licenses` prints.
+> PHP's mbstring and bcmath contain two libraries under the LGPL 2.1, libmbfl and libbcmath.
+> Whoever gets your binary must be able to change them and build the program again.
 
 The mascot shows a Go gopher riding an elephant in the style of PHP's ElePHPant.
 The Go gopher was designed by Renée French, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
