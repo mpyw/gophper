@@ -1,6 +1,6 @@
 //go:build unix
 
-//declscope:namespace main
+//declscope:namespace php
 
 package main
 

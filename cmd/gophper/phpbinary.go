@@ -1,4 +1,4 @@
-//declscope:namespace main
+//declscope:namespace phpBinary
 
 package main
 
@@ -31,6 +31,8 @@ const phpBinaryArgsFile = "gophper.args"
 // the options in phpBinaryArgsFile. A .cmd script would do on its own, but
 // Windows passes a batch file's arguments through cmd.exe, which reads &
 // and | in them.
+//
+//declscope:shared // main.go
 func phpBinaryScript(cacheDir string, args []string) (string, error) {
 	exe, err := phpBinaryExecutable()
 	if err != nil {
@@ -64,9 +66,13 @@ func phpBinaryScript(cacheDir string, args []string) (string, error) {
 
 // phpBinaryExecutable is a var so that a test can lose gophper's path, as
 // an upgrade that removes the running binary does.
+//
+//declscope:shared // app.go, build.go
 var phpBinaryExecutable = os.Executable
 
 // phpBinaryBase is the cache directory, or phpBinaryTempBase without one.
+//
+//declscope:shared // app.go
 func phpBinaryBase(cacheDir string) (string, error) {
 	if cacheDir != "" {
 		return cacheDir, nil
@@ -158,6 +164,7 @@ func phpBinarySame(exe, path string) bool {
 	return err == nil && b.Mode().IsRegular() && (os.SameFile(a, b) || a.Size() == b.Size())
 }
 
+//declscope:shared // app.go
 func phpBinaryCopy(src, dst string) error {
 	in, err := os.Open(src)
 	if err != nil {
@@ -203,6 +210,8 @@ func phpBinaryWrite(path string, mode fs.FileMode, write func(io.Writer) error) 
 // phpBinaryArgs returns the global options of the php.exe that is running,
 // from phpBinaryArgsFile next to it, or none. Only Windows writes one, so
 // a php symlink on Unix reads no stray file beside it.
+//
+//declscope:shared // main.go
 func phpBinaryArgs() []string {
 	if runtime.GOOS != "windows" {
 		return nil

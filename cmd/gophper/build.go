@@ -1,5 +1,3 @@
-//declscope:namespace main
-
 package main
 
 import (
@@ -25,11 +23,15 @@ import (
 // buildManifest is the entry of an app's archive that says how to run it.
 // The app's files are the entries below buildFiles.
 const (
+	//declscope:shared // app.go
 	buildManifest = "gophper.json"
-	buildFiles    = "app/"
+	//declscope:shared // app.go
+	buildFiles = "app/"
 )
 
 // buildCommand is how an app runs, which buildManifest has as JSON.
+//
+//declscope:shared // app.go
 type buildCommand struct {
 	// Name is that of the executable, for the directory of the files.
 	Name string `json:"name"`
@@ -40,6 +42,8 @@ type buildCommand struct {
 }
 
 // buildSubcommand is "gophper build".
+//
+//declscope:shared // main.go
 func buildSubcommand() *cli.Command {
 	one := 1
 	return &cli.Command{
@@ -168,7 +172,7 @@ func (c *buildCommand) parsePHP(dir string) error {
 func (c *buildCommand) parseServe(dir string) error {
 	check := &cli.Command{
 		Name:           "serve",
-		Flags:          append(serveFlags(), phpFlags()...),
+		Flags:          append(serveFlags(), serverFlags()...),
 		Writer:         io.Discard,
 		ErrWriter:      io.Discard,
 		ExitErrHandler: func(context.Context, *cli.Command, error) {},

@@ -1,5 +1,3 @@
-//declscope:namespace main
-
 package main
 
 import (
@@ -29,6 +27,8 @@ var licensesModules string
 var licensesFiles fs.FS = phpwasm.Licenses
 
 // licensesAction prints what a distributor of gophper must pass on.
+//
+//declscope:shared // main.go
 func licensesAction(_ context.Context, cmd *cli.Command) error {
 	w := cmd.Root().Writer
 	if _, err := fmt.Fprintf(w, "gophper\n\n%s\n", gophper.License); err != nil {

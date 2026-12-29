@@ -12,12 +12,13 @@ description: Change gophper serve or gophper fcgi - routing, workers, the pool, 
 | Instances, php.ini, opcache, mounts | `server/pool.go` |
 | Workers: php-cgi with `-b` on a Unix socket | `server/pool_worker.go`, `internal/fcgi/client.go` |
 | php.ini files | `server/ini.go` |
-| Flags, TLS, Let's Encrypt | `cmd/gophper/main.go` |
+| Flags of both servers | `cmd/gophper/server.go` |
+| Flags of one server, TLS, Let's Encrypt | `cmd/gophper/serve.go`, `cmd/gophper/fcgi.go` |
 
 ## Add an option
 
 1. Add the field to `PHPConfig` (both servers), `HTTPConfig` or `FastCGIConfig`, with a doc comment.
-2. Add the flag in `cmd/gophper/main.go` with `Sources: env("NAME")`, so that `GOPHPER_NAME` sets it too.
+2. Add the flag in `cmd/gophper/server.go`, `serve.go` or `fcgi.go` with `Sources: env("NAME")`, so that `GOPHPER_NAME` sets it too.
 3. Add a row to the option table in `docs/serve.md`, `docs/fcgi.md` or `docs/server-options.md`, with the php-fpm or nginx setting it matches.
 4. Test it through `startHTTPWith` or `startFCGIWith` in `server/*_test.go`.
 

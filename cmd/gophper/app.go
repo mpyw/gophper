@@ -1,5 +1,3 @@
-//declscope:namespace main
-
 package main
 
 import (
@@ -22,13 +20,19 @@ import (
 // appBypass is the first argument that makes the executable of an app plain
 // gophper. PHP_BINARY has it, and "licenses" is behind it. As a global option
 // it does nothing, since php.exe on Windows gets it as one.
+//
+//declscope:shared // main.go
 const appBypass = "gophper"
 
 // appHeld tells whether the executable holds an app.
+//
+//declscope:shared // main.go
 var appHeld bool
 
 // appArgs returns the arguments to run instead of args where the executable
 // holds an app, and unpacks it. Without an app they are args.
+//
+//declscope:shared // main.go
 func appArgs(args []string) ([]string, error) {
 	exe, err := phpBinaryExecutable()
 	if err != nil {
@@ -114,7 +118,7 @@ var appRename = os.Rename
 func appUnpack(z *zip.Reader, name string) (string, error) {
 	cache := os.Getenv("GOPHPER_CACHE_DIR")
 	if cache == "" {
-		cache = mainCacheDir()
+		cache = cacheDir()
 	}
 	base, err := phpBinaryBase(cache)
 	if err != nil {
