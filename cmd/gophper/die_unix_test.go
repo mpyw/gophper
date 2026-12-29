@@ -7,7 +7,6 @@ package main_test
 import (
 	"bufio"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -37,7 +36,7 @@ func TestCLIDiesOfSignal(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			cmd := exec.Command(cliBinary, "--cache-dir", cliCacheDir, "php", "-r", tc.code)
+			cmd := cliCommand(t, "", "php", "-r", tc.code)
 			var stderr strings.Builder
 			cmd.Stderr = &stderr
 			stdout, err := cmd.StdoutPipe()

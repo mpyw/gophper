@@ -4,7 +4,7 @@
 #
 # Two profiles are merged. `go test` counts what runs in its own process.
 # cmd/gophper's tests drive a binary built with -cover, which writes its
-# counters to GOPHPER_TEST_COVERDIR instead (see cmd/gophper/cli_test.go).
+# counters under GOPHPER_TEST_COVERDIR instead (see cmd/gophper/cli_test.go).
 # Read alone, the first profile reports cmd/gophper as untested.
 #
 # It writes coverage.txt (go test), coverage-bin.txt (the binary) and
@@ -27,7 +27,9 @@ fi
 # shellcheck disable=SC2086 # GOTESTFLAGS is a list of flags
 GOPHPER_TEST_COVERDIR="$covdir" go test -count=1 ${GOTESTFLAGS:-} \
     -covermode=atomic -coverpkg=./... -coverprofile=coverage.txt ./...
-go tool covdata textfmt -i="$covdir" -o=coverage-bin.txt
+# Each run of the binary has a directory of its own.
+rundirs="$(printf '%s,' "$covdir"/run-*)"
+go tool covdata textfmt -i="${rundirs%,}" -o=coverage-bin.txt
 
 # The generator runs under go generate, not in the binary. Its output is
 # checked by cmd/gophper's TestLicensesModules instead.

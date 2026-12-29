@@ -44,9 +44,7 @@ func cliBuildCmd(t *testing.T, exe, cache, dir string, args ...string) *exec.Cmd
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = dir
 	cmd.Env = append(cmd.Environ(), "GOPHPER_CACHE_DIR="+cache)
-	if cliCoverDir != "" {
-		cmd.Env = append(cmd.Env, "GOCOVERDIR="+cliCoverDir)
-	}
+	cmd.Env = append(cmd.Env, cliCoverEnv(t)...)
 	return cmd
 }
 

@@ -47,7 +47,8 @@ var (
 	cliBinary string
 	// cliCacheDir is shared by every run.
 	cliCacheDir string
-	// cliCoverDir is the absolute GOCOVERDIR, or "" when coverage is off.
+	// cliCoverDir is where every run gets a GOCOVERDIR of its own, as an
+	// absolute path. It is "" when coverage is off.
 	cliCoverDir string
 )
 
@@ -88,6 +89,21 @@ func cliMain(m *testing.M) int {
 	return m.Run()
 }
 
+// cliCoverEnv has the next run count what it covers, in a directory of its
+// own. Each run writes a file of the same name, also when it is there, and
+// runs that start at once would take each other's temporary file.
+func cliCoverEnv(t *testing.T) []string {
+	t.Helper()
+	if cliCoverDir == "" {
+		return nil
+	}
+	dir, err := os.MkdirTemp(cliCoverDir, "run-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []string{"GOCOVERDIR=" + dir}
+}
+
 // cliCommand prepares a run of gophper with the shared cache. extra comes
 // first, as global options do.
 func cliCommand(t *testing.T, dir string, args ...string) *exec.Cmd {
@@ -97,9 +113,7 @@ func cliCommand(t *testing.T, dir string, args ...string) *exec.Cmd {
 	// The command's own environment, with PWD for cmd.Dir. HOME stays, as
 	// a user's would.
 	cmd.Env = cmd.Environ()
-	if cliCoverDir != "" {
-		cmd.Env = append(cmd.Env, "GOCOVERDIR="+cliCoverDir)
-	}
+	cmd.Env = append(cmd.Env, cliCoverEnv(t)...)
 	return cmd
 }
 
@@ -290,9 +304,7 @@ func TestCLIPHPName(t *testing.T) {
 	// from the environment.
 	cmd := exec.Command(php, "-r", `echo PHP_VERSION_ID >= 80600 ? 'PHP' : '';`)
 	cmd.Env = append(cmd.Environ(), "GOPHPER_CACHE_DIR="+cliCacheDir)
-	if cliCoverDir != "" {
-		cmd.Env = append(cmd.Env, "GOCOVERDIR="+cliCoverDir)
-	}
+	cmd.Env = append(cmd.Env, cliCoverEnv(t)...)
 	out, err := cmd.Output()
 	if err != nil || string(out) != "PHP" {
 		t.Errorf("%q, %v", out, err)
@@ -375,9 +387,7 @@ func TestCLIAsPHPWithOptions(t *testing.T) {
 	// With no gophper.args, the options come from the environment only.
 	bare := exec.Command(php, "-r", `echo "bare";`)
 	bare.Env = append(bare.Environ(), "GOPHPER_CACHE_DIR="+cliCacheDir)
-	if cliCoverDir != "" {
-		bare.Env = append(bare.Env, "GOCOVERDIR="+cliCoverDir)
-	}
+	bare.Env = append(bare.Env, cliCoverEnv(t)...)
 	if out, err := bare.CombinedOutput(); err != nil || string(out) != "bare" {
 		t.Errorf("without gophper.args: %v: %q", err, out)
 	}
@@ -385,9 +395,7 @@ func TestCLIAsPHPWithOptions(t *testing.T) {
 	cliWrite(t, filepath.Join(dir, "gophper.args"), "--cache-dir\r\n"+cliCacheDir+"\r\n\r\n")
 	cmd := exec.Command(php, "-r", `echo extension_loaded("intl") ? "loaded" : "missing";`)
 	cmd.Env = cmd.Environ()
-	if cliCoverDir != "" {
-		cmd.Env = append(cmd.Env, "GOCOVERDIR="+cliCoverDir)
-	}
+	cmd.Env = append(cmd.Env, cliCoverEnv(t)...)
 	out, err := cmd.CombinedOutput()
 	if err != nil || string(out) != "loaded" {
 		t.Errorf("%v: %q", err, out)
