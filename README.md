@@ -196,8 +196,8 @@ A small JSON page with `gophper serve`, measured with `ab`:
 
 | Mode | One request at a time | 8 at once, 4 instances |
 | --- | --- | --- |
-| Workers (the default) | 0.2 ms | 8,700 requests per second |
-| A fresh instance per request (`--no-workers`) | 7 ms | 460 requests per second |
+| Workers (the default) | 0.2 ms | 15,000 requests per second |
+| A fresh instance per request (`--no-workers`) | 8 ms | 390 requests per second |
 
 Laravel 13's welcome page with `gophper serve`, one request at a time:
 

@@ -30,3 +30,9 @@ In Go, they are the fields of `server.PHPConfig`.
 > A child process runs outside the mounts, with the rights of the server.
 > PHP may start one by default, as with php-fpm. Use `--no-processes` to stop it.
 > PHP may also reach the server's network by default, as with php-fpm. Use `--no-network` to stop it.
+
+> [!TIP]
+> PHP's memory is outside the Go heap, so the Go heap of a server is small.
+> Go then collects garbage very often. Both commands set `GOGC` to 400 to prevent this.
+> The `GOGC` environment variable overrides it.
+> In your own Go program, call `debug.SetGCPercent(400)` from `runtime/debug` for the same effect.

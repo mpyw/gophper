@@ -445,6 +445,19 @@ func engineConfig(cmd *cli.Command) (gophper.EngineConfig, error) {
 	return gophper.EngineConfig{PHPBinary: bin}, nil
 }
 
+// serverGCPercent is a server's GOGC. PHP's memory is outside the Go heap,
+// which stays near 10 MB. At Go's 100, a busy server collects it over a
+// hundred times a second. On Linux that halved the small requests per second.
+const serverGCPercent = 400
+
+// setServerGC sets how often a server collects garbage, unless gogc, the
+// user's own GOGC, says it. A program that embeds gophper decides for itself.
+func setServerGC(gogc string) {
+	if gogc == "" {
+		debug.SetGCPercent(serverGCPercent)
+	}
+}
+
 // phpConfig reads the options in phpFlags. The returned function closes
 // the access log.
 func phpConfig(cmd *cli.Command) (server.PHPConfig, func() error, error) {
@@ -611,6 +624,7 @@ func serveAction(ctx context.Context, cmd *cli.Command) (err error) {
 		return fmt.Errorf("--max-body: %w", err)
 	}
 
+	setServerGC(os.Getenv("GOGC"))
 	php, closeLog, err := phpConfig(cmd)
 	if err != nil {
 		return err
@@ -731,6 +745,7 @@ func serveServers(h http.Handler, listen string, domains []string, cert, key str
 }
 
 func fcgiAction(ctx context.Context, cmd *cli.Command) (err error) {
+	setServerGC(os.Getenv("GOGC"))
 	php, closeLog, err := phpConfig(cmd)
 	if err != nil {
 		return err
