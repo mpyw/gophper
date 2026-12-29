@@ -17,7 +17,7 @@ type Stream struct{ io.ReadWriteCloser }
 //
 //declscope:shared
 type phpStream struct {
-	conv   *conversion
+	call   *callState
 	object *Object
 	// empty counts the reads in a row that gave nothing, as from a stream
 	// that does not block.
@@ -28,11 +28,11 @@ type phpStream struct {
 
 func (s *phpStream) ask(op byte, rest func(*wireWriter), decode func(*wireReader) error) error {
 	w := &wireWriter{b: []byte{op}}
-	if err := s.object.encode(s.conv, w); err != nil {
+	if err := s.object.encode(s.call, w); err != nil {
 		return ErrNotInCall
 	}
 	rest(w)
-	return s.conv.ask(w, decode)
+	return s.call.ask(w, decode)
 }
 
 // phpStreamChunk bounds what one Read asks for.

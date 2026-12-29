@@ -11,10 +11,10 @@ The root package is the public API and the wiring. Everything else is in `intern
 | --- | --- | --- |
 | Public API | root: `engine.go`, `options.go` | `Engine`, `Options`, `EngineConfig` |
 | | root: `extension.go`, and `extension_class.go`, `_interface`, `_enum`, `_exception`, `_property`, `_func`, `_convert` | `Extension` and its builders |
-| | root: `extension_call.go`, `_phpobject`, `_stream`, `_throw` | What Go code uses to reach PHP, and to throw |
+| | root: `extension_call.go`, `_object`, `_stream`, `_throw` | What Go code uses to reach PHP, and to throw |
 | Extensions | root: `extension_set.go` | Checks the definitions, and writes them for the guest |
-| | root: `extension_type.go`, `extension_object.go` | A `codec` for each Go type: its PHP declaration, and both conversions |
-| | root: `extension_run.go`, `_govalue`, `_handle`, `_conversion` | One instance's tables of Go values that PHP has, and of PHP values that Go has |
+| | root: `extension_codec.go`, and `_codec_object`, `_codec_time`, `_codec_stream`, `_codec_function`, `_codec_sequence` | A `codec` for each Go type: its PHP declaration, and both conversions |
+| | root: `extension_run.go`, `_govalue`, `_handle`, `_callstate` | One instance's tables of Go values that PHP has, and of PHP values that Go has |
 | | root: `extension_wire.go` | The encoding of ABI.md |
 | Wiring | root: `instance.go` | One run's state from each package below |
 | | root: `guest.go`, `guest_imports.go` | The translated PHP: its memory, how it starts and ends, and the host functions it imports |

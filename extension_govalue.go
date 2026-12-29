@@ -23,19 +23,63 @@ type goValue struct {
 	fresh bool
 	// waiting is the place in extensionRun.released.
 	waiting int
-	// owners counts the PHP instances that have the value. Nil means one.
-	owners *atomic.Int32
 
 	closure *goClosure
 	iter    *goIterator
 	stream  *goStream
+
+	// owners counts the PHP instances that have the value. Nil means one.
+	//
+	//declscope:private
+	owners *atomic.Int32
+}
+
+// extension returns the extension whose function made the value, or nil.
+//
+//declscope:shared // extension_run.go forks
+func (v *goValue) extension() *Extension {
+	switch {
+	case v.iter != nil:
+		return v.iter.call.ext
+	case v.closure != nil:
+		return v.closure.call.ext
+	}
+	return nil
+}
+
+// share returns the value for another instance, where call converts.
+//
+//declscope:shared // extension_run.go forks
+func (v *goValue) share(call *callState) *goValue {
+	if v.owners == nil {
+		v.owners = &atomic.Int32{}
+		v.owners.Store(1)
+		if v.stream != nil {
+			v.stream.owners = v.owners
+		}
+	}
+	v.owners.Add(1)
+	c := *v
+	if v.closure != nil {
+		c.closure = &goClosure{v.closure.fn, v.closure.bound, call}
+	}
+	if v.iter != nil {
+		i := *v.iter
+		i.call = call
+		c.iter = &i
+	}
+	if v.stream != nil {
+		s := *v.stream
+		c.stream = &s
+	}
+	return &c
 }
 
 //declscope:shared
 type goClosure struct {
 	fn    reflect.Value
 	bound *funcBound
-	conv  *conversion
+	call  *callState
 }
 
 //declscope:shared
@@ -46,7 +90,7 @@ type goIterator struct {
 	state *goIteratorState
 	key   *codec // nil counts
 	value *codec
-	conv  *conversion
+	call  *callState
 	// failing means that the second value is an error.
 	failing bool
 }
@@ -74,6 +118,8 @@ type goStream struct {
 	//declscope:private
 	closed bool
 	// owners is goValue.owners.
+	//
+	//declscope:private
 	owners *atomic.Int32
 }
 
@@ -168,14 +214,14 @@ func (i *goIterator) advance(out *wireWriter) error {
 	}
 	if i.key == nil {
 		key.integer(count)
-	} else if err := i.key.encode(i.conv, key, runValueOf(i.key, k)); err != nil {
+	} else if err := i.key.encode(i.call, key, runValueOf(i.key, k)); err != nil {
 		return runIteratorError("key", err)
 	}
 	out.array(2)
 	out.integer(0)
 	out.append(key)
 	out.integer(1)
-	if err := i.value.encode(i.conv, out, runValueOf(i.value, v)); err != nil {
+	if err := i.value.encode(i.call, out, runValueOf(i.value, v)); err != nil {
 		return runIteratorError("value", err)
 	}
 	return nil

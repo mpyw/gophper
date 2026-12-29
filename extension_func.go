@@ -472,7 +472,7 @@ func (b *funcBound) display() string {
 // arguments. It returns the last message for the guest.
 //
 //declscope:shared
-func (b *funcBound) call(ctx context.Context, c *conversion, r *wireReader, fn reflect.Value) *runMessage {
+func (b *funcBound) call(ctx context.Context, c *callState, r *wireReader, fn reflect.Value) *runMessage {
 	defer c.over.Store(true)
 	var in []reflect.Value
 	if b.receiver != nil {
@@ -558,7 +558,7 @@ func (b *funcBound) call(ctx context.Context, c *conversion, r *wireReader, fn r
 
 // funcOutcome adds the exception that stopped an iter.Seq argument to what the
 // function returned.
-func (c *conversion) funcOutcome(err error) error {
+func (c *callState) funcOutcome(err error) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	switch {
@@ -580,7 +580,7 @@ func (e *funcIterError) Error() string   { return e.err.Error() }
 func (e *funcIterError) Unwrap() []error { return []error{e.err, e.previous} }
 
 // argError throws what PHP does for an argument that PHP did not check.
-func (b *funcBound) argError(c *conversion, i int, err error) *runMessage {
+func (b *funcBound) argError(c *callState, i int, err error) *runMessage {
 	class, path := "Error", ""
 	switch e := err.(type) {
 	case *codecMismatch:
@@ -591,7 +591,7 @@ func (b *funcBound) argError(c *conversion, i int, err error) *runMessage {
 	return c.run.throw(c, &throwError{class, fmt.Sprintf("%s(): Argument #%d ($%s)%s %s", b.display(), i+1, b.param(i).name, path, err)})
 }
 
-func (b *funcBound) resultError(c *conversion, what string, err error) *runMessage {
+func (b *funcBound) resultError(c *callState, what string, err error) *runMessage {
 	class, path := "Error", ""
 	if e, ok := err.(*codecRange); ok {
 		class, path = "ValueError", e.path

@@ -22,7 +22,7 @@ var (
 // Call calls a PHP function by name. The arguments and the result convert as
 // for an any. ctx must come from the one that the running Go function got.
 func Call(ctx context.Context, function string, args ...any) (out any, err error) {
-	c, err := conversionFrom(ctx)
+	c, err := callStateFrom(ctx)
 	if err != nil {
 		return nil, err
 	}

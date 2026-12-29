@@ -51,7 +51,7 @@ func (s *codecScope) converted(t reflect.Type, conv *convert) (*codec, error) {
 	}
 	return &codec{
 		arg: as.arg, ret: as.ret, doc: as.doc, retDoc: as.retDoc, accepts: as.accepts, returns: as.returns, noArg: noArg,
-		decode: func(c *conversion, r *wireReader, v reflect.Value) error {
+		decode: func(c *callState, r *wireReader, v reflect.Value) error {
 			p := reflect.New(conv.as).Elem()
 			if err := as.decode(c, r, p); err != nil {
 				return err
@@ -63,7 +63,7 @@ func (s *codecScope) converted(t reflect.Type, conv *convert) (*codec, error) {
 			v.Set(out[0])
 			return nil
 		},
-		encode: func(c *conversion, w *wireWriter, v reflect.Value) error {
+		encode: func(c *callState, w *wireWriter, v reflect.Value) error {
 			return as.encode(c, w, conv.to.Call([]reflect.Value{v})[0])
 		},
 	}, nil

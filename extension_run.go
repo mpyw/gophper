@@ -54,6 +54,30 @@ type extensionRun struct {
 
 var _ hostfn.Host = (*extensionRun)(nil)
 
+// fork returns the extensions of a copy of the PHP instance. Go's memory has
+// no copy. So both have the same Go values, and one ends when both have let
+// go of it. A PHP value that Go holds stays the first instance's.
+//
+//declscope:shared // fork.go copies the rest of the instance
+func (r *extensionRun) fork() *extensionRun {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c := &extensionRun{set: r.set, next: r.next}
+	if len(r.values) == 0 {
+		return c
+	}
+	c.values, c.pointers = map[int64]*goValue{}, map[any]*goValue{}
+	copies := map[*goValue]*goValue{}
+	for id, v := range r.values {
+		copies[v] = v.share(newCallState(context.Background(), c, v.extension()))
+		c.values[id] = copies[v]
+	}
+	for p, v := range r.pointers {
+		c.pointers[p] = copies[v]
+	}
+	return c
+}
+
 // value finds what an object stands for.
 //
 //declscope:shared
@@ -253,7 +277,7 @@ func (r *extensionRun) Call(ctx context.Context, id int32, args []byte) hostfn.M
 	in := &wireReader{args}
 	if id >= 0 {
 		b := r.set.funcs[id]
-		return b.call(ctx, newConversion(ctx, r, b.ext), in, b.fn)
+		return b.call(ctx, newCallState(ctx, r, b.ext), in, b.fn)
 	}
 	v, err := r.value(int64(in.u64()))
 	if err != nil {
@@ -266,11 +290,11 @@ func (r *extensionRun) Call(ctx context.Context, id int32, args []byte) hostfn.M
 		if !v.closure.bound.takes((&wireReader{in.b}).u32()) {
 			return r.throw(nil, &throwError{"Error", "Cannot call a Go function through the Closure of another"})
 		}
-		return v.closure.bound.call(ctx, newConversion(ctx, r, v.closure.conv.ext), in, v.closure.fn)
+		return v.closure.bound.call(ctx, newCallState(ctx, r, v.closure.call.ext), in, v.closure.fn)
 	case runCallClone:
 		res := v.class.clone.Call([]reflect.Value{v.ptr})
 		if err, _ := res[1].Interface().(error); err != nil {
-			return r.throw(newConversion(ctx, r, v.class.ext), err)
+			return r.throw(newCallState(ctx, r, v.class.ext), err)
 		}
 		if res[0].IsNil() {
 			return r.throw(nil, &throwError{"Error", v.class.name + ": Clone returned nil"})
@@ -279,11 +303,11 @@ func (r *extensionRun) Call(ctx context.Context, id int32, args []byte) hostfn.M
 		out.ref(&goValue{class: v.class, ptr: res[0], fresh: true}, false)
 	case runCallNext:
 		if err := v.iter.advance(out); err != nil {
-			return r.throw(v.iter.conv, err)
+			return r.throw(v.iter.call, err)
 		}
 	default:
 		if err := v.stream.serve(id, in, out); err != nil {
-			return r.throw(newConversion(ctx, r, nil), err)
+			return r.throw(newCallState(ctx, r, nil), err)
 		}
 	}
 	return &runMessage{r, runResult, out}

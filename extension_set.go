@@ -301,7 +301,7 @@ func (l *setLinker) constant(w *wireWriter, e *Extension, what string, c extensi
 		codec, err := l.dynamic(e, reflect.TypeOf(c.value))
 		if err == nil {
 			value = &wireWriter{}
-			err = codec.encode(&conversion{set: l.extensionSet, ext: e}, value, reflect.ValueOf(c.value))
+			err = codec.encode(&callState{set: l.extensionSet, ext: e}, value, reflect.ValueOf(c.value))
 			typ = codec.ret.wire()
 		}
 		if err != nil {

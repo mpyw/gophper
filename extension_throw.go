@@ -28,10 +28,10 @@ func (e *throwError) Error() string { return e.message }
 // has the extension whose Match goes first, and may be nil.
 //
 //declscope:shared
-func (r *extensionRun) throw(c *conversion, err error) *runMessage {
+func (r *extensionRun) throw(c *callState, err error) *runMessage {
 	w := &wireWriter{}
 	if c == nil {
-		c = &conversion{set: r.set, run: r}
+		c = &callState{set: r.set, run: r}
 	}
 	if x, ok := err.(*Exception); ok && x.object.encode(c, w) == nil {
 		return &runMessage{r, runRethrow, w}

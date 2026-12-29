@@ -49,7 +49,7 @@ type Exception struct {
 }
 
 //declscope:shared
-func (c *conversion) exception(r *wireReader) error {
+func (c *callState) exception(r *wireReader) error {
 	class := r.str()
 	x := &Exception{message: r.str()}
 	r.tag() // wirePHP

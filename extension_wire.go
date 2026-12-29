@@ -12,7 +12,7 @@ import (
 // gophper-wasm's ABI.md describes. Each starts with a tag. Numbers are
 // little-endian. A string is its u32 length, its bytes, and a NUL.
 //
-//declscope:shared // extension_type.go reads and writes them
+//declscope:shared // extension_codec.go reads and writes them
 const (
 	wireNull   byte = 'N'
 	wireFalse  byte = 'F'

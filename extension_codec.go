@@ -35,8 +35,8 @@ type codec struct {
 	// nilable means that null can become the zero value of the Go type.
 	nilable bool
 	// decode sets v, the zero value, from the next value in r.
-	decode func(c *conversion, r *wireReader, v reflect.Value) error
-	encode func(c *conversion, w *wireWriter, v reflect.Value) error
+	decode func(c *callState, r *wireReader, v reflect.Value) error
+	encode func(c *callState, w *wireWriter, v reflect.Value) error
 }
 
 // holds reports whether every name of t is one the Go type can hold.
@@ -117,7 +117,7 @@ func codecAt(err error, key string) error {
 // what PHP holds for it.
 //
 //declscope:shared
-func codecSkip(c *conversion, r *wireReader) string {
+func codecSkip(c *callState, r *wireReader) string {
 	switch r.tag() {
 	case wireNull:
 		return "null"
@@ -169,7 +169,7 @@ func codecSkip(c *conversion, r *wireReader) string {
 // codecDrain skips what an error left unread.
 //
 //declscope:shared
-func codecDrain(c *conversion, r *wireReader) {
+func codecDrain(c *callState, r *wireReader) {
 	defer func() {
 		if v := recover(); v != nil && v != errWire {
 			panic(v)
@@ -224,7 +224,7 @@ func (s *codecScope) make(t reflect.Type) (*codec, error) {
 		return &codec{
 			arg: phpType{"bool"}, ret: phpType{"bool"},
 			accepts: func(n string) bool { return n == "false" || n == "true" },
-			decode: func(c *conversion, r *wireReader, v reflect.Value) error {
+			decode: func(c *callState, r *wireReader, v reflect.Value) error {
 				switch r.peek() {
 				case wireTrue, wireFalse:
 					v.SetBool(r.tag() == wireTrue)
@@ -232,7 +232,7 @@ func (s *codecScope) make(t reflect.Type) (*codec, error) {
 				}
 				return &codecMismatch{want: "bool", given: codecSkip(c, r)}
 			},
-			encode: func(_ *conversion, w *wireWriter, v reflect.Value) error { w.boolean(v.Bool()); return nil },
+			encode: func(_ *callState, w *wireWriter, v reflect.Value) error { w.boolean(v.Bool()); return nil },
 		}, nil
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		if t.PkgPath() == "time" && t.Name() == "Duration" {
@@ -245,7 +245,7 @@ func (s *codecScope) make(t reflect.Type) (*codec, error) {
 		return &codec{
 			arg: phpType{"float"}, ret: phpType{"float"},
 			accepts: func(n string) bool { return n == "int" },
-			decode: func(c *conversion, r *wireReader, v reflect.Value) error {
+			decode: func(c *callState, r *wireReader, v reflect.Value) error {
 				switch r.peek() {
 				case wireFloat:
 					r.tag()
@@ -258,12 +258,12 @@ func (s *codecScope) make(t reflect.Type) (*codec, error) {
 				}
 				return &codecMismatch{want: "float", given: codecSkip(c, r)}
 			},
-			encode: func(_ *conversion, w *wireWriter, v reflect.Value) error { w.float(v.Float()); return nil },
+			encode: func(_ *callState, w *wireWriter, v reflect.Value) error { w.float(v.Float()); return nil },
 		}, nil
 	case reflect.String:
 		return &codec{
 			arg: phpType{"string"}, ret: phpType{"string"},
-			decode: func(c *conversion, r *wireReader, v reflect.Value) error {
+			decode: func(c *callState, r *wireReader, v reflect.Value) error {
 				if r.peek() != wireString {
 					return &codecMismatch{want: "string", given: codecSkip(c, r)}
 				}
@@ -271,7 +271,7 @@ func (s *codecScope) make(t reflect.Type) (*codec, error) {
 				v.SetString(r.str())
 				return nil
 			},
-			encode: func(_ *conversion, w *wireWriter, v reflect.Value) error { w.string(v.String()); return nil },
+			encode: func(_ *callState, w *wireWriter, v reflect.Value) error { w.string(v.String()); return nil },
 		}, nil
 	case reflect.Slice:
 		if t.Elem().Kind() == reflect.Uint8 {
@@ -295,6 +295,43 @@ func (s *codecScope) make(t reflect.Type) (*codec, error) {
 	return nil, fmt.Errorf("%s has no PHP type; give it one with ext.Convert", t)
 }
 
+// special returns the codec of a type that is not converted by its kind, or
+// nil.
+func (s *codecScope) special(t reflect.Type) (*codec, error) {
+	switch t {
+	case codecTimeType:
+		return codecTime(), nil
+	case codecObjectType:
+		return codecObject(), nil
+	case codecStreamType:
+		return codecStream(t), nil
+	}
+	if c := s.set.classes[t]; c != nil {
+		switch c.kind {
+		case classKindEnum:
+			return codecEnum(c), nil
+		case classKindInterface:
+			return s.iface(t, c), nil
+		}
+		return nil, fmt.Errorf("%s is the class %s; use *%s", t, c.name, t)
+	}
+	if t.Kind() == reflect.Pointer {
+		if c := s.set.classes[t.Elem()]; c != nil && c.kind == classKindClass {
+			return s.object(t, c), nil
+		}
+	}
+	if t.Kind() == reflect.Interface && codecIsStream(t) {
+		return codecStream(t), nil
+	}
+	if t.Kind() == reflect.Func {
+		if t.NumOut() == 0 && (t.CanSeq() || t.CanSeq2()) {
+			return s.sequence(t)
+		}
+		return s.function(t)
+	}
+	return nil, nil
+}
+
 // codecTooBig is the error for an unsigned integer above PHP_INT_MAX.
 func codecTooBig(v reflect.Value) error {
 	return &codecRange{message: fmt.Sprintf("%d does not fit in a PHP int; return a string or a float", v.Interface())}
@@ -303,7 +340,7 @@ func codecTooBig(v reflect.Value) error {
 func codecInt(t reflect.Type) *codec {
 	return &codec{
 		arg: phpType{"int"}, ret: phpType{"int"},
-		decode: func(c *conversion, r *wireReader, v reflect.Value) error {
+		decode: func(c *callState, r *wireReader, v reflect.Value) error {
 			if r.peek() != wireInt {
 				return &codecMismatch{want: "int", given: codecSkip(c, r)}
 			}
@@ -316,7 +353,7 @@ func codecInt(t reflect.Type) *codec {
 			v.SetInt(i)
 			return nil
 		},
-		encode: func(_ *conversion, w *wireWriter, v reflect.Value) error {
+		encode: func(_ *callState, w *wireWriter, v reflect.Value) error {
 			w.integer(v.Int())
 			return nil
 		},
@@ -326,7 +363,7 @@ func codecInt(t reflect.Type) *codec {
 func codecUint(t reflect.Type) *codec {
 	return &codec{
 		arg: phpType{"int"}, ret: phpType{"int"},
-		decode: func(c *conversion, r *wireReader, v reflect.Value) error {
+		decode: func(c *callState, r *wireReader, v reflect.Value) error {
 			if r.peek() != wireInt {
 				return &codecMismatch{want: "int", given: codecSkip(c, r)}
 			}
@@ -341,7 +378,7 @@ func codecUint(t reflect.Type) *codec {
 			v.SetUint(uint64(i))
 			return nil
 		},
-		encode: func(_ *conversion, w *wireWriter, v reflect.Value) error {
+		encode: func(_ *callState, w *wireWriter, v reflect.Value) error {
 			if v.Uint() > math.MaxInt64 {
 				return codecTooBig(v)
 			}
@@ -354,7 +391,7 @@ func codecUint(t reflect.Type) *codec {
 func codecBytes() *codec {
 	return &codec{
 		arg: phpType{"string"}, ret: phpType{"string"},
-		decode: func(c *conversion, r *wireReader, v reflect.Value) error {
+		decode: func(c *callState, r *wireReader, v reflect.Value) error {
 			if r.peek() != wireString {
 				return &codecMismatch{want: "string", given: codecSkip(c, r)}
 			}
@@ -362,7 +399,7 @@ func codecBytes() *codec {
 			v.SetBytes([]byte(r.str()))
 			return nil
 		},
-		encode: func(_ *conversion, w *wireWriter, v reflect.Value) error { w.string(string(v.Bytes())); return nil },
+		encode: func(_ *callState, w *wireWriter, v reflect.Value) error { w.string(string(v.Bytes())); return nil },
 	}
 }
 
@@ -377,7 +414,7 @@ func (s *codecScope) list(t reflect.Type) (*codec, error) {
 		doc:     "list<" + codecDocOf(elem) + ">",
 		noArg:   elem.noArg,
 		nilable: t.Kind() == reflect.Slice,
-		decode: func(c *conversion, r *wireReader, v reflect.Value) error {
+		decode: func(c *callState, r *wireReader, v reflect.Value) error {
 			if r.peek() != wireArray {
 				return &codecMismatch{want: "array", given: codecSkip(c, r)}
 			}
@@ -405,7 +442,7 @@ func (s *codecScope) list(t reflect.Type) (*codec, error) {
 			}
 			return nil
 		},
-		encode: func(c *conversion, w *wireWriter, v reflect.Value) error {
+		encode: func(c *callState, w *wireWriter, v reflect.Value) error {
 			w.array(v.Len())
 			return w.nest(func() error {
 				for i := range v.Len() {
@@ -454,7 +491,7 @@ func (s *codecScope) dict(t reflect.Type) (*codec, error) {
 		doc:     "array<" + key + ", " + codecDocOf(elem) + ">",
 		noArg:   elem.noArg,
 		nilable: true,
-		decode: func(c *conversion, r *wireReader, v reflect.Value) error {
+		decode: func(c *callState, r *wireReader, v reflect.Value) error {
 			if r.peek() != wireArray {
 				return &codecMismatch{want: "array", given: codecSkip(c, r)}
 			}
@@ -490,7 +527,7 @@ func (s *codecScope) dict(t reflect.Type) (*codec, error) {
 			v.Set(m)
 			return nil
 		},
-		encode: func(c *conversion, w *wireWriter, v reflect.Value) error {
+		encode: func(c *callState, w *wireWriter, v reflect.Value) error {
 			keys := v.MapKeys()
 			slices.SortFunc(keys, func(a, b reflect.Value) int {
 				if intKey {
@@ -538,7 +575,7 @@ func (s *codecScope) pointer(t reflect.Type) (*codec, error) {
 	}
 	return &codec{
 		arg: elem.arg.orNull(), ret: elem.ret.orNull(), doc: doc, accepts: elem.accepts, returns: elem.returns, noArg: elem.noArg, nilable: true,
-		decode: func(c *conversion, r *wireReader, v reflect.Value) error {
+		decode: func(c *callState, r *wireReader, v reflect.Value) error {
 			if r.peek() == wireNull {
 				r.tag()
 				return nil
@@ -553,7 +590,7 @@ func (s *codecScope) pointer(t reflect.Type) (*codec, error) {
 			v.Set(p)
 			return nil
 		},
-		encode: func(c *conversion, w *wireWriter, v reflect.Value) error {
+		encode: func(c *callState, w *wireWriter, v reflect.Value) error {
 			if v.IsNil() {
 				w.tag(wireNull)
 				return nil
@@ -568,14 +605,14 @@ func codecAny(s *codecScope) *codec {
 	return &codec{
 		arg: phpType{"mixed"}, ret: phpType{"mixed"},
 		accepts: func(string) bool { return true },
-		decode: func(c *conversion, r *wireReader, v reflect.Value) error {
+		decode: func(c *callState, r *wireReader, v reflect.Value) error {
 			x, err := codecDecodeAny(c, r)
 			if err == nil && x != nil {
 				v.Set(reflect.ValueOf(x))
 			}
 			return err
 		},
-		encode: func(c *conversion, w *wireWriter, v reflect.Value) error {
+		encode: func(c *callState, w *wireWriter, v reflect.Value) error {
 			if v.IsNil() {
 				w.tag(wireNull)
 				return nil
@@ -588,7 +625,7 @@ func codecAny(s *codecScope) *codec {
 // codecDecodeAny reads any value.
 //
 //declscope:shared
-func codecDecodeAny(c *conversion, r *wireReader) (any, error) {
+func codecDecodeAny(c *callState, r *wireReader) (any, error) {
 	switch r.peek() {
 	case wirePHP:
 		v := codecDecodePHP(c, r)
@@ -596,7 +633,7 @@ func codecDecodeAny(c *conversion, r *wireReader) (any, error) {
 		case wireKindDate:
 			return v.time, nil
 		case wireKindResource:
-			return &Stream{&phpStream{conv: c, object: v.object}}, nil
+			return &Stream{&phpStream{call: c, object: v.object}}, nil
 		}
 		return v.object, nil
 	case wireGo:
@@ -656,6 +693,22 @@ func codecDecodeAny(c *conversion, r *wireReader) (any, error) {
 		return m, nil
 	}
 	panic(errWire)
+}
+
+// codecEncodeAny writes a value by its own type.
+//
+//declscope:shared
+func codecEncodeAny(c *callState, e *Extension, w *wireWriter, v reflect.Value) error {
+	if c.run != nil {
+		if o := c.run.adaptedObject(v); o != nil {
+			return o.encode(c, w)
+		}
+	}
+	elem, err := c.set.dynamic(e, v.Type())
+	if err != nil {
+		return err
+	}
+	return elem.encode(c, w, v)
 }
 
 // codecField is one key of the array a struct becomes.
@@ -761,7 +814,7 @@ func (s *codecScope) shape(t reflect.Type) (*codec, error) {
 	return &codec{
 		arg: phpType{"array"}, ret: phpType{"array"},
 		doc: "array{" + strings.Join(docs, ", ") + "}", noArg: noArg,
-		decode: func(c *conversion, r *wireReader, v reflect.Value) error {
+		decode: func(c *callState, r *wireReader, v reflect.Value) error {
 			if r.peek() != wireArray {
 				return &codecMismatch{want: "array", given: codecSkip(c, r)}
 			}
@@ -795,7 +848,7 @@ func (s *codecScope) shape(t reflect.Type) (*codec, error) {
 			}
 			return nil
 		},
-		encode: func(c *conversion, w *wireWriter, v reflect.Value) error {
+		encode: func(c *callState, w *wireWriter, v reflect.Value) error {
 			w.array(len(fields))
 			return w.nest(func() error {
 				for i, f := range fields {
