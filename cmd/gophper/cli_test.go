@@ -132,7 +132,11 @@ var cliListening = regexp.MustCompile(`(?:serving .* on \w+://|FastCGI on )(\S+)
 // server is stopped with SIGTERM when the test ends, unless the test did.
 func cliStart(t *testing.T, dir string, args ...string) *cliServer {
 	t.Helper()
-	cmd := cliCommand(t, dir, args...)
+	return cliStartCommand(t, cliCommand(t, dir, args...))
+}
+
+func cliStartCommand(t *testing.T, cmd *exec.Cmd) *cliServer {
+	t.Helper()
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -161,9 +165,9 @@ func cliStart(t *testing.T, dir string, args ...string) *cliServer {
 	case s.addr = <-found:
 	case err := <-s.done:
 		s.done <- err
-		t.Fatalf("gophper %s exited before listening: %v", strings.Join(args, " "), err)
+		t.Fatalf("gophper %s exited before listening: %v", strings.Join(cmd.Args[1:], " "), err)
 	case <-time.After(2 * time.Minute):
-		t.Fatalf("gophper %s did not listen", strings.Join(args, " "))
+		t.Fatalf("gophper %s did not listen", strings.Join(cmd.Args[1:], " "))
 	}
 	return s
 }

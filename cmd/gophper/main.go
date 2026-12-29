@@ -3,6 +3,7 @@
 //	gophper php [php options] [file] [args...]   the php CLI
 //	gophper serve [options]                      an HTTP(S) server for a PHP app
 //	gophper fcgi [options]                       a FastCGI server, like php-fpm
+//	gophper build -o FILE DIR COMMAND...         one executable of an app and gophper
 //
 // Every option can also come from an environment variable: GOPHPER_ and
 // the option's name in upper snake case, such as GOPHPER_MAX_WAIT_TIME.
@@ -43,6 +44,12 @@ func main() {
 		// The global options of a php.exe that phpBinaryScript made.
 		global := append([]string{args[0]}, phpBinaryArgs()...)
 		args = append(append(global, "php"), args[1:]...)
+	} else {
+		var err error
+		if args, err = appArgs(args); err != nil {
+			logf(os.Stderr, "gophper: %v\n", err)
+			os.Exit(1)
+		}
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -152,6 +159,11 @@ func newRootCommand() *cli.Command {
 				Usage:   "keep that program in a temporary directory instead",
 				Sources: env("NO_CACHE"),
 			},
+			&cli.BoolFlag{
+				Name:   appBypass,
+				Usage:  "in an executable that gophper build made: run gophper and not the app",
+				Hidden: true,
+			},
 		},
 		Commands: []*cli.Command{
 			{
@@ -174,6 +186,7 @@ func newRootCommand() *cli.Command {
 				Flags:  append(serveFlags(), phpFlags()...),
 				Action: serveAction,
 			},
+			buildSubcommand(),
 			{
 				Name:   "licenses",
 				Usage:  "print the licenses of gophper and everything it contains",
@@ -409,6 +422,9 @@ func engineConfig(cmd *cli.Command) (gophper.EngineConfig, error) {
 	cacheDir := cmd.String("cache-dir")
 	// The global options again, for PHP_BINARY's script.
 	var global []string
+	if appHeld {
+		global = append(global, "--"+appBypass)
+	}
 	if cmd.Bool("no-cache") {
 		cacheDir = ""
 		global = append(global, "--no-cache")

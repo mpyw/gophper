@@ -94,7 +94,7 @@ See [Extensions in Go](docs/extensions.md).
 > See [Sandbox](docs/engine.md#sandbox).
 
 > [!NOTE]
-> PHP is a lot of code. It adds about 140 MB to your program, and the first `go build` takes a few minutes.
+> PHP is a lot of code. It adds about 180 MB to your program, or 150 MB with `-ldflags "-s -w"`, and the first `go build` takes a few minutes.
 > Later builds take it from Go's build cache.
 
 ## Usage: As a Tool
@@ -120,6 +120,13 @@ Or run a FastCGI server, like php-fpm, for nginx or Caddy:
 
 ```sh
 gophper fcgi --listen unix:/run/gophper.sock --mount /var/www -d max_execution_time=30
+```
+
+Or make [one executable](docs/build.md) of an app and gophper, to run where neither is installed:
+
+```sh
+gophper build -o site ./my-app serve --root public
+./site --listen :8080
 ```
 
 > [!TIP]
@@ -155,6 +162,7 @@ The [documentation site](https://mpyw.github.io/gophper/) has these pages for ea
 | Page | What it is about |
 | --- | --- |
 | [The gophper command](docs/command.md) | The subcommands, the global options, and `gophper php` |
+| [One executable](docs/build.md) | `gophper build`: an app and gophper in one file |
 | [gophper serve](docs/serve.md) | A PHP app over HTTP or HTTPS |
 | [gophper fcgi](docs/fcgi.md) | A FastCGI server behind nginx or Caddy |
 | [Options for serve and fcgi](docs/server-options.md) | Mounts, workers, memory, opcache, and php.ini |

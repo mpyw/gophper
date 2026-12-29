@@ -5,6 +5,7 @@
 | `gophper php [php options] [file] [args...]` | The php CLI. Every argument goes to PHP. |
 | `gophper serve [options]` | Serves a PHP app over HTTP or HTTPS, with no web server in front |
 | `gophper fcgi [options]` | A FastCGI server, like php-fpm |
+| `gophper build -o FILE DIR COMMAND...` | Makes [one executable](build.md) of an app and gophper |
 | `gophper licenses` | Prints the licenses of gophper and everything in it |
 
 ## Global options
