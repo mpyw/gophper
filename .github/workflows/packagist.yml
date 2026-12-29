@@ -1,0 +1,56 @@
+name: packagist
+
+# Runs the test suites of popular packages with gophper and with native PHP.
+# It takes long and downloads much, so it does not run on each push.
+on:
+  workflow_dispatch:
+    inputs:
+      suites:
+        description: Names from internal/packagist/suites.go. Empty is all.
+        default: ""
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.6"
+          extensions: intl, gd, zip, gmp, bcmath, sodium, sockets, redis, apcu
+          tools: none
+          coverage: none
+
+      - name: Download Composer
+        run: |
+          curl -fsSL -o composer.phar https://getcomposer.org/download/latest-stable/composer.phar
+          curl -fsSL https://getcomposer.org/download/latest-stable/composer.phar.sha256 | sed 's/$/  composer.phar/' | sha256sum --check
+
+      - name: Compare
+        env:
+          SUITES: ${{ inputs.suites }}
+        # SUITES is split into names on purpose.
+        # shellcheck disable=SC2086
+        run: |
+          set -o pipefail
+          go build -o build/gophper ./cmd/gophper
+          go run ./internal/packagist -gophper build/gophper -composer composer.phar $SUITES | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: reports
+          path: |
+            .packagist/*.xml
+            .packagist/*.log

@@ -1,0 +1,1 @@
+# Tests that end differently with gophper: SUITE PATTERN # REASON

@@ -14,3 +14,6 @@
 # The documentation site, built by mise docs-build
 /.site/
 __pycache__/
+
+# The packages and reports of internal/packagist
+/.packagist/
