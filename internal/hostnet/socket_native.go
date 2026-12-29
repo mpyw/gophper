@@ -722,6 +722,11 @@ func socketEnded(fd int) bool {
 	return err == nil && fds[0].Revents&(unix.POLLHUP|unix.POLLERR|socketPollRdhup) != 0
 }
 
+// socketRoom holds the buffers for control messages that recv takes from
+// Unix sockets. PHP reads a FastCGI request in small pieces, and a new buffer
+// for each cost a server on macOS a third of its requests per second.
+var socketRoom sync.Pool
+
 func (x socketExports) recv(ctx context.Context, m wasi.Module, fd int32, bufPtr uint32, n int32, flags int32, fromPtr, fromCap, fromLenPtr uint32) int32 {
 	t := x.from(ctx)
 	buf, ok := m.Memory().Read(bufPtr, uint32(n))
@@ -735,7 +740,12 @@ func (x socketExports) recv(ctx context.Context, m wasi.Module, fd int32, bufPtr
 	defer e.file.release()
 	var oob []byte
 	if socketRightsStay && e.family == socketFamilyUnix {
-		oob = make([]byte, socketMaxControl)
+		b, ok := socketRoom.Get().(*[socketMaxControl]byte)
+		if !ok {
+			b = new([socketMaxControl]byte)
+		}
+		defer socketRoom.Put(b)
+		oob = b[:]
 	}
 	r, errno := t.receive(e, buf, oob, flags)
 	if errno != 0 {

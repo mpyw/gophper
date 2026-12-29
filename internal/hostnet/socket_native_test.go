@@ -1112,3 +1112,23 @@ func TestSocketPollTimeout(t *testing.T) {
 		}
 	}
 }
+
+// PHP reads each FastCGI request with several small calls, so none may make a
+// buffer as large as the control messages need.
+func TestSocketRecvMemory(t *testing.T) {
+	h := newSocketHarness(t)
+	h.pair(1, 2, socketTypeStream)
+	const calls = 200
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	for range calls {
+		h.send(1, "12345678", "", 0)
+		if s := h.recvAll(2, 8); s != "12345678" {
+			t.Fatalf("recv = %q", s)
+		}
+	}
+	runtime.ReadMemStats(&after)
+	if n := (after.TotalAlloc - before.TotalAlloc) / calls; n > socketMaxControl/4 {
+		t.Errorf("%d bytes for each call", n)
+	}
+}
