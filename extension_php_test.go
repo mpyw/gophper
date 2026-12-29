@@ -478,6 +478,10 @@ func TestExtensionStreams(t *testing.T) {
 	dir := t.TempDir()
 	path := gophper.HostToGuest(filepath.Join(dir, "file.txt"))
 	host := filepath.Join(dir, "host.txt")
+	_, missing := os.Create("/nope/x") // each OS has words of its own for it
+	if missing == nil {
+		t.Fatal("/nope exists")
+	}
 	extensionCheckWith(t, gophper.Options{FS: gophper.NewFSConfig().WithDirMount(dir, gophper.HostToGuest(dir)).WithDirMount(t.TempDir(), "/tmp")},
 		fmt.Sprintf(`define("PATH", %q); define("HOST", %q); function mem(string $s) { $f = fopen("php://memory", "w+"); fwrite($f, $s); rewind($f); return $f; }`, path, host), []extensionCase{
 			{`stream_get_contents(reader("hello"))`, `"hello"`},
@@ -500,7 +504,7 @@ func TestExtensionStreams(t *testing.T) {
 			{`$r = reader("a"); return @fwrite($r, "b")`, `false`},
 			{`$f = host_file(HOST); $r = [fwrite($f, "hello\nworld"), fseek($f, 2), ftell($f), fgets($f), fseek($f, -3, SEEK_END), fread($f, 9), feof($f), rewind($f), fseek($f, -1), fclose($f), is_resource($f)]; return $r`,
 				`[11,0,2,"llo\n",0,"rld",false,true,-1,true,false]`},
-			{`host_file("/nope/x")`, `RuntimeException: open /nope/x: no such file or directory`},
+			{`host_file("/nope/x")`, "RuntimeException: " + missing.Error()},
 			{`(new ReflectionFunction("reader"))->getReturnType()`, `null`},
 			{`(new ReflectionFunction("read_all"))->getDocComment()`, `"/**\n * @param resource $r\n */"`},
 
